@@ -11,6 +11,8 @@ from app.core.config import get_settings
 from app.core.database import Base, get_engine
 from app.core.errors import add_error_handlers
 from app.core.schemas import ErrorResponse
+from app.mitra.router import router as mitra_router
+from app.pesanan.router import router as pesanan_router
 
 DESCRIPTION = """
 Backend aplikasi Pijat Tunanetra untuk pelanggan dan mitra terapis.
@@ -20,9 +22,19 @@ Backend aplikasi Pijat Tunanetra untuk pelanggan dan mitra terapis.
 1. Buat akun lewat `POST /auth/register`.
 2. Masuk lewat `POST /auth/login`, lalu salin `access_token`.
 3. Klik **Authorize** dan tempel tokennya.
+
+**Mencoba alur pesanan**
+
+1. Buat satu akun `mitra` dan satu akun `pelanggan`. Catat `id` mitranya.
+2. Masuk sebagai pelanggan, lalu buat pesanan lewat `POST /pesanan`.
+3. Masuk sebagai mitra, lalu jawab pesanannya lewat `PATCH /pesanan/{order_id}`.
 """
 
-TAGS = [{"name": "Auth", "description": "Daftar, masuk, dan data akun."}]
+TAGS = [
+    {"name": "Auth", "description": "Daftar, masuk, dan data akun."},
+    {"name": "Pesanan", "description": "Pesanan pijat dari pelanggan untuk mitra."},
+    {"name": "Mitra", "description": "Status kerja mitra."},
+]
 
 
 @asynccontextmanager
@@ -49,3 +61,5 @@ app.add_middleware(
 )
 add_error_handlers(app)
 app.include_router(auth_router)
+app.include_router(pesanan_router)
+app.include_router(mitra_router)

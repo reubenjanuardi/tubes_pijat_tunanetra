@@ -1,20 +1,21 @@
 """Dependency untuk endpoint yang butuh login.
 
-    @router.get("/pesanan/saya")
-    def pesanan_saya(user: CurrentUser): ...
+    @router.get("/profil")
+    def profil(user: CurrentUser): ...
 
-    @router.get("/pesanan/masuk")
-    def pesanan_masuk(mitra: Annotated[User, Depends(require_role(Role.MITRA))]): ...
+    @router.get("/pesanan", responses=MITRA_ERRORS)
+    def list_orders(mitra: CurrentMitra): ...
 """
 
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.auth.models import Role, User
 from app.core.database import DbSession
+from app.core.schemas import ErrorResponse
 from app.core.security import read_access_token
 
 _bearer = HTTPBearer(
@@ -49,3 +50,12 @@ def require_role(role: Role) -> Callable[[User], User]:
         return user
 
     return check
+
+
+CurrentMitra = Annotated[User, Depends(require_role(Role.MITRA))]
+
+# Untuk `responses=` di endpoint yang memakai CurrentMitra.
+MITRA_ERRORS: dict[int | str, dict[str, Any]] = {
+    401: {"model": ErrorResponse, "description": "Token tidak ada atau tidak valid"},
+    403: {"model": ErrorResponse, "description": "Bukan akun mitra"},
+}

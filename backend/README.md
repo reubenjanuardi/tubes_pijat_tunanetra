@@ -46,6 +46,16 @@ Tabel dibuat otomatis saat server mulai. Dokumentasi API:
 | `POST /auth/register` | Daftar sebagai `pelanggan` atau `mitra` | Tidak |
 | `POST /auth/login` | Menukar email dan password dengan token | Tidak |
 | `GET /auth/me` | Data akun yang sedang masuk | Ya |
+| `POST /pesanan` | Membuat pesanan | Pelanggan |
+| `GET /pesanan` | Daftar pesanan milik mitra | Mitra |
+| `GET /pesanan/{id}` | Detail satu pesanan, termasuk alamat | Mitra |
+| `PATCH /pesanan/{id}` | Menerima, menolak, atau menyelesaikan pesanan | Mitra |
+| `DELETE /pesanan/{id}` | Menghapus pesanan yang ditolak | Mitra |
+| `GET /mitra/status` | Melihat status online | Mitra |
+| `PUT /mitra/status` | Mengubah status online | Mitra |
+
+Status pesanan: `menunggu` menjadi `diterima` atau `ditolak`, lalu `diterima`
+menjadi `selesai`. Harga dihitung server, dan bagian mitra 70%.
 
 Error dari endpoint dikirim sebagai `{"detail": "pesan"}` yang siap ditampilkan. Kecuali 422:
 `detail` berisi daftar kesalahan per field.
@@ -56,7 +66,7 @@ Error dari endpoint dikirim sebagai `{"detail": "pesan"}` yang siap ditampilkan.
 app/
   main.py            Membuat app dan memasang router
   core/              Dipakai semua fitur: konfigurasi, database, keamanan
-  auth/              Satu folder per fitur
+  auth/              Satu folder per fitur: auth, pesanan, mitra
     router.py        Endpoint HTTP
     service.py       Aturan bisnis, tidak tahu soal HTTP
     schemas.py       Bentuk request dan response
@@ -65,18 +75,28 @@ app/
 tests/
 ```
 
+## Membuat pesanan contoh
+
+Layar pemesanan untuk pelanggan belum ada, jadi pesanan dibuat dari Swagger:
+
+1. Daftar satu akun `mitra` dan satu akun `pelanggan` lewat `POST /auth/register`.
+   Catat `id` mitranya.
+2. Masuk sebagai pelanggan, lalu tempel tokennya lewat tombol **Authorize**.
+3. Kirim `POST /pesanan` dengan `mitra_id` tadi.
+4. Masuk ke aplikasi sebagai mitra. Pesanannya muncul di Beranda.
+
 ## Menambah fitur
 
-1. Buat folder baru di `app/`, misalnya `app/pesanan/`, dengan susunan yang sama.
+1. Buat folder baru di `app/`, misalnya `app/ulasan/`, dengan susunan yang sama.
 2. Pasang router-nya di `app/main.py`.
 3. Lindungi endpoint dengan dependency dari `app/auth/dependencies.py`:
 
    ```python
-   @router.get("/pesanan/saya")
-   def pesanan_saya(user: CurrentUser): ...
+   @router.get("/ulasan/saya")
+   def list_reviews(user: CurrentUser): ...
 
-   @router.get("/pesanan/masuk")
-   def pesanan_masuk(mitra: Annotated[User, Depends(require_role(Role.MITRA))]): ...
+   @router.get("/ulasan", responses=MITRA_ERRORS)
+   def list_mitra_reviews(mitra: CurrentMitra): ...
    ```
 
 Tabel yang sudah ada tidak ikut berubah saat modelnya diubah. Selama belum ada
