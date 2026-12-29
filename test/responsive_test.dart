@@ -3,16 +3,22 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tubes_pijat_tunanetra/api.dart';
+import 'package:tubes_pijat_tunanetra/mitra.dart';
+import 'package:tubes_pijat_tunanetra/screens/accessibility_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/assistance_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/customer_home_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/home_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/login_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/onboarding_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/order_list_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/order_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/register_choice_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/register_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/splash_screen.dart';
 import 'package:tubes_pijat_tunanetra/theme.dart';
 import 'package:tubes_pijat_tunanetra/widgets.dart';
 
+import 'fake_api.dart';
 import 'fonts.dart';
 
 const sizes = [
@@ -33,6 +39,20 @@ final screens = <String, Widget Function()>{
   'login': () => const LoginScreen(),
   'beranda': () => const HomeScreen(),
   'beranda pelanggan': () => const CustomerHomeScreen(),
+  'daftar pesanan': () => const OrderListScreen(),
+  'pesanan menunggu': () => const OrderScreen(id: 1),
+  'pesanan diterima': () => const OrderScreen(id: 2),
+  'pesanan ditolak': () => const OrderScreen(id: 3),
+  'pesanan selesai': () => const OrderScreen(id: 4),
+  'pesanan tidak ada': () => const OrderScreen(id: 99),
+  'bantuan diminta': () {
+    mitra = MitraStore()..toggleHelp();
+    return const AssistanceScreen();
+  },
+  'aksesibilitas': () => const AccessibilityScreen(),
+  'jadwal': () => const HomeScreen(initialTab: 1),
+  'pendapatan': () => const HomeScreen(initialTab: 2),
+  'profil': () => const HomeScreen(initialTab: 3),
 };
 
 /// [back]: layar dibuka di atas layar lain, jadi tombol kembali ikut tampil.
@@ -70,6 +90,12 @@ Future<void> close(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
   setUpAll(loadAppFonts);
+  setUp(() {
+    mitra = MitraStore();
+    apiClient = FakeApi(
+      statuses: ['menunggu', 'diterima', 'ditolak', 'selesai'],
+    ).client;
+  });
 
   for (final MapEntry(key: name, value: build) in screens.entries) {
     testWidgets('$name muat di semua ukuran dan teks 200%', (tester) async {
@@ -97,14 +123,19 @@ void main() {
     });
   }
 
-  testWidgets('judul tidak terpotong di tengah kata', (tester) async {
+  testWidgets('judul dan label tombol tidak terpotong di tengah kata', (
+    tester,
+  ) async {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     for (final MapEntry(key: name, value: build) in screens.entries) {
       for (final size in [...sizes, const Size(840, 700)]) {
         for (final scale in [1.0, 1.5, 2.0]) {
           await open(tester, build(), size, scale);
-          for (final e in find.byType(DisplayTitle).evaluate()) {
+          for (final e in [
+            ...find.byType(DisplayTitle).evaluate(),
+            ...find.byType(AppButton).evaluate(),
+          ]) {
             final text = find.descendant(
               of: find.byWidget(e.widget),
               matching: find.byType(RichText),
@@ -182,32 +213,41 @@ void main() {
       return (l[1] + 0.05) / (l[0] + 0.05);
     }
 
-    const text = [
-      (AppColors.ink, AppColors.background),
-      (AppColors.ink, AppColors.plum50),
-      (AppColors.ink, AppColors.kunyit),
-      (AppColors.inkMuted, AppColors.background),
-      (AppColors.inkMuted, AppColors.surface),
-      (AppColors.inkMuted, AppColors.plum50),
-      (AppColors.plum, AppColors.background),
-      (AppColors.plum, AppColors.plum50),
-      (Colors.white, AppColors.plum),
-      (AppColors.plum100, AppColors.plum),
-      (AppColors.error, AppColors.background),
-      (AppColors.error, AppColors.errorSoft),
-    ];
-    const nonText = [
-      (AppColors.line, AppColors.background),
-      (AppColors.line, AppColors.surface),
-      (AppColors.line, AppColors.plum50),
-      (AppColors.plum300, AppColors.plum),
-      (AppColors.kunyit, AppColors.plum),
-    ];
-    for (final (fg, bg) in text) {
-      expect(contrast(fg, bg), greaterThanOrEqualTo(4.5), reason: '$fg $bg');
-    }
-    for (final (fg, bg) in nonText) {
-      expect(contrast(fg, bg), greaterThanOrEqualTo(3), reason: '$fg $bg');
+    addTearDown(() => AppColors.highContrast = false);
+    for (final highContrast in [false, true]) {
+      AppColors.highContrast = highContrast;
+      final text = [
+        (AppColors.ink, AppColors.background),
+        (AppColors.ink, AppColors.plum50),
+        (AppColors.onKunyit, AppColors.kunyit),
+        (AppColors.inkMuted, AppColors.background),
+        (AppColors.inkMuted, AppColors.surface),
+        (AppColors.inkMuted, AppColors.plum50),
+        (AppColors.plum, AppColors.background),
+        (AppColors.plum, AppColors.plum50),
+        (AppColors.onPlum, AppColors.plum),
+        (AppColors.onPlum, AppColors.plumDark),
+        (AppColors.plum, AppColors.surface),
+        (AppColors.ink, AppColors.surface),
+        (Colors.white, AppColors.header),
+        (AppColors.plum100, AppColors.header),
+        (AppColors.kunyit, AppColors.header),
+        (AppColors.error, AppColors.background),
+        (AppColors.error, AppColors.errorSoft),
+      ];
+      final nonText = [
+        (AppColors.line, AppColors.background),
+        (AppColors.line, AppColors.surface),
+        (AppColors.line, AppColors.plum50),
+        (AppColors.plum300, AppColors.header),
+        (AppColors.focusOnPlum, AppColors.plum),
+      ];
+      for (final (fg, bg) in text) {
+        expect(contrast(fg, bg), greaterThanOrEqualTo(4.5), reason: '$fg $bg');
+      }
+      for (final (fg, bg) in nonText) {
+        expect(contrast(fg, bg), greaterThanOrEqualTo(3), reason: '$fg $bg');
+      }
     }
   });
 }

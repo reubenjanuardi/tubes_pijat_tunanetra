@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'mitra.dart';
+
 const _baseUrlOverride = String.fromEnvironment('API_BASE_URL');
 
 /// Alamat backend di folder `backend/`. Emulator Android melihat komputer
@@ -68,7 +70,7 @@ Future<void> signUp({
   required String email,
   required String fullName,
   required String password,
-}) => _post('/auth/register', {
+}) => _send('POST', '/auth/register', {
   'email': email.trim(),
   'full_name': fullName.trim(),
   'password': password,
@@ -80,27 +82,77 @@ Future<Session> signIn({
   required String email,
   required String password,
 }) async {
-  final body = await _post('/auth/login', {
+  final body = await _send('POST', '/auth/login', {
     'email': email.trim(),
     'password': password,
   });
+  final result = _parse(
+    body,
+    (json) => Session.fromJson(json as Map<String, dynamic>),
+  );
+  session = result;
+  return result;
+}
+
+/// GET /pesanan. Semua pesanan milik mitra yang sedang masuk.
+Future<List<Order>> fetchOrders() async => _parse(
+  await _send('GET', '/pesanan'),
+  (json) => [
+    for (final o in json as List) Order.fromJson(o as Map<String, dynamic>),
+  ],
+);
+
+/// GET /pesanan/{id}. Detail satu pesanan, termasuk alamat.
+Future<Order> fetchOrder(int id) async =>
+    _parse(await _send('GET', '/pesanan/$id'), _order);
+
+/// PATCH /pesanan/{id}. Terima, tolak, atau selesaikan pesanan.
+Future<Order> updateOrder(int id, OrderStatus status) async => _parse(
+  await _send('PATCH', '/pesanan/$id', {'status': status.name}),
+  _order,
+);
+
+/// DELETE /pesanan/{id}. Hanya untuk pesanan yang sudah ditolak.
+Future<void> deleteOrder(int id) => _send('DELETE', '/pesanan/$id');
+
+/// GET /mitra/status.
+Future<bool> fetchOnline() async => _parse(
+  await _send('GET', '/mitra/status'),
+  (json) => (json as Map)['is_online'] as bool,
+);
+
+/// PUT /mitra/status.
+Future<void> updateOnline(bool online) =>
+    _send('PUT', '/mitra/status', {'is_online': online});
+
+Order _order(Object? json) => Order.fromJson(json as Map<String, dynamic>);
+
+T _parse<T>(String body, T Function(Object? json) convert) {
   try {
-    return session = Session.fromJson(jsonDecode(body) as Map<String, dynamic>);
+    return convert(jsonDecode(body));
   } catch (_) {
     throw const ApiException('Respons server tidak dikenali.');
   }
 }
 
 /// Isi respons bila sukses. Selain itu lempar [ApiException].
-Future<String> _post(String path, Map<String, Object> body) async {
+Future<String> _send(
+  String method,
+  String path, [
+  Map<String, Object>? body,
+]) async {
+  final request = http.Request(method, Uri.parse('$apiBaseUrl$path'));
+  final token = session?.accessToken;
+  if (token != null) request.headers['Authorization'] = 'Bearer $token';
+  if (body != null) {
+    request.headers['Content-Type'] = 'application/json';
+    request.body = jsonEncode(body);
+  }
   final http.Response res;
   try {
     res = await apiClient
-        .post(
-          Uri.parse('$apiBaseUrl$path'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(body),
-        )
+        .send(request)
+        .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 15));
   } catch (_) {
     throw const ApiException(

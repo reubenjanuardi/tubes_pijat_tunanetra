@@ -63,7 +63,7 @@ class _SplashScreenState extends State<SplashScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: AppColors.plum,
+        backgroundColor: AppColors.header,
         body: SafeArea(
           child: isTwoPane(context)
               ? Row(
@@ -142,7 +142,10 @@ class _Press extends StatelessWidget {
           width: 56,
           height: 56,
           excludeFromSemantics: true,
-          colorFilter: const ColorFilter.mode(AppColors.ink, BlendMode.srcIn),
+          colorFilter: const ColorFilter.mode(
+            AppColors.onKunyit,
+            BlendMode.srcIn,
+          ),
         ),
       ),
     ),

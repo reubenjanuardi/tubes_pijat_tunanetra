@@ -100,7 +100,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: AppColors.plum,
+        backgroundColor: AppColors.header,
         body: Builder(
           builder: (context) {
             final size = MediaQuery.sizeOf(context);

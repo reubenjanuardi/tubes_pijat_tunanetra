@@ -2,8 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'api.dart';
+import 'mitra.dart';
+import 'settings.dart';
 import 'theme.dart';
 
 /// Kerangka layar form: header plum, konten, lalu tombol di akhir konten.
@@ -89,7 +92,7 @@ class PlumStatusBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ColoredBox(
-          color: AppColors.plum,
+          color: AppColors.header,
           child: SizedBox(height: MediaQuery.paddingOf(context).top),
         ),
         Expanded(
@@ -157,7 +160,7 @@ class PlumHeader extends StatelessWidget {
     final text = _HeaderText(title: title, subtitle: subtitle, size: 30);
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 21;
     return ColoredBox(
-      color: AppColors.plum,
+      color: AppColors.header,
       child: ContentColumn(
         maxWidth: maxWidth,
         padding: const EdgeInsets.only(top: 12, bottom: 24),
@@ -198,7 +201,7 @@ class PlumPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: AppColors.plum,
+    color: AppColors.header,
     child: SafeArea(
       right: false,
       bottom: false,
@@ -284,14 +287,14 @@ class DisplayTitle extends StatelessWidget {
     this.text, {
     super.key,
     required this.size,
-    this.color = AppColors.ink,
+    this.color,
     this.width,
     this.screenTitle = false,
   });
 
   final String text;
   final double size;
-  final Color color;
+  final Color? color;
 
   /// Lebar yang tersedia. Default: lebar layar dikurangi padding.
   final double? width;
@@ -362,7 +365,7 @@ class Tappable extends StatefulWidget {
     required this.onTap,
     required this.color,
     required this.radius,
-    this.focusColor = AppColors.ink,
+    this.focusColor,
     this.borderColor,
     this.semanticLabel,
     this.selected,
@@ -373,7 +376,7 @@ class Tappable extends StatefulWidget {
   final VoidCallback onTap;
   final Color color;
   final double radius;
-  final Color focusColor;
+  final Color? focusColor;
   final Color? borderColor;
 
   /// Bila diisi, menggantikan teks di dalam [child] untuk pembaca layar.
@@ -392,7 +395,7 @@ class _TappableState extends State<Tappable> {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(widget.radius);
     final side = _focused
-        ? BorderSide(color: widget.focusColor, width: 4)
+        ? BorderSide(color: widget.focusColor ?? AppColors.ink, width: 4)
         : widget.borderColor == null
         ? BorderSide.none
         : BorderSide(color: widget.borderColor!, width: 1.5);
@@ -457,8 +460,8 @@ class AppButton extends StatelessWidget {
       AppButtonStyle.primary => (
         AppColors.plum,
         AppColors.plumDark,
-        Colors.white,
-        AppColors.kunyit,
+        AppColors.onPlum,
+        AppColors.focusOnPlum,
         null,
       ),
       AppButtonStyle.secondary => (
@@ -471,13 +474,13 @@ class AppButton extends StatelessWidget {
       AppButtonStyle.accent => (
         AppColors.kunyit,
         const Color(0xFFF2B632),
-        AppColors.ink,
+        AppColors.onKunyit,
         Colors.white,
         null,
       ),
       AppButtonStyle.quiet => (
-        AppColors.plum,
-        AppColors.plumDark,
+        AppColors.header,
+        AppColors.headerDark,
         Colors.white,
         AppColors.kunyit,
         AppColors.plum300,
@@ -702,11 +705,7 @@ class _AppTextFieldState extends State<AppTextField> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 8,
               children: [
-                const Icon(
-                  Icons.error_outline,
-                  size: 20,
-                  color: AppColors.error,
-                ),
+                Icon(Icons.error_outline, size: 20, color: AppColors.error),
                 Expanded(
                   child: Text(
                     message,
@@ -789,7 +788,7 @@ class _PasswordFieldState extends State<PasswordField> {
           minimumSize: const WidgetStatePropertyAll(Size.square(48)),
           side: WidgetStateProperty.resolveWith(
             (s) => s.contains(WidgetState.focused)
-                ? const BorderSide(color: AppColors.ink, width: 4)
+                ? BorderSide(color: AppColors.ink, width: 4)
                 : null,
           ),
         ),
@@ -905,9 +904,11 @@ String firstName(Session? session, {required String fallback}) {
   return name.isEmpty ? fallback : name.split(RegExp(r'\s+')).first;
 }
 
-/// Hapus sesi dan kembali ke halaman masuk.
+/// Hapus sesi, data kerja dan pengaturan, lalu kembali ke halaman masuk.
 void signOut(BuildContext context) {
   session = null;
+  mitra = MitraStore();
+  settings.reset();
   Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);
 }
 
@@ -916,3 +917,288 @@ String? validEmail(String? v) =>
     RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch((v ?? '').trim())
     ? null
     : 'Masukkan email yang valid.';
+
+/// Satu fakta yang paling penting di layar: label, nilai besar, keterangan.
+class BigFact extends StatelessWidget {
+  const BigFact({
+    super.key,
+    required this.label,
+    required this.value,
+    this.title,
+    this.note,
+    this.size = 56,
+  });
+
+  final String label;
+  final String value;
+  final String? title;
+  final String? note;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: appText(16, weight: FontWeight.w600, color: AppColors.plum),
+        ),
+        // Bisa berada di setengah layar, jadi pakai lebar kolomnya.
+        LayoutBuilder(
+          builder: (_, box) =>
+              DisplayTitle(value, size: size, width: box.maxWidth),
+        ),
+        if (title != null) ...[
+          const SizedBox(height: 4),
+          Text(title!, style: appText(20, weight: FontWeight.w600)),
+        ],
+        if (note != null)
+          Text(note!, style: appText(17, color: AppColors.inkMuted)),
+      ],
+    ),
+  );
+}
+
+/// Baris label dan nilai. Nilai turun ke baris baru bila tidak muat.
+class LedgerRow extends StatelessWidget {
+  const LedgerRow(this.label, this.value, {super.key});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.divider)),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        children: [
+          Text(label, style: appText(17, color: AppColors.inkMuted)),
+          Text(value, style: appText(20, weight: FontWeight.w700)),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Judul bagian di dalam halaman, dibacakan sebagai heading.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    headingLevel: 2,
+    child: Text(text, style: appText(20, weight: FontWeight.w700)),
+  );
+}
+
+/// Panel lembut untuk informasi yang bukan tombol.
+class SoftPanel extends StatelessWidget {
+  const SoftPanel({super.key, required this.title, this.note});
+  final String title;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.plum50,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: appText(18, weight: FontWeight.w700)),
+          if (note != null)
+            Text(note!, style: appText(16, color: AppColors.inkMuted)),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Satu pilihan dari beberapa. Yang terpilih memakai bidang plum.
+class ChoiceTile extends StatelessWidget {
+  const ChoiceTile({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.semanticLabel,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) => Tappable(
+    semanticLabel: semanticLabel ?? label,
+    selected: selected,
+    color: selected ? AppColors.plum : AppColors.surface,
+    borderColor: selected ? null : AppColors.line,
+    focusColor: selected ? AppColors.focusOnPlum : AppColors.ink,
+    radius: AppRadius.input,
+    onTap: onTap,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 56, minWidth: 60),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: appText(
+            16,
+            weight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? AppColors.onPlum : AppColors.ink,
+            height: 1.3,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Jalan pintas ke bantuan pendamping, ada di semua halaman mitra.
+class HelpButton extends StatelessWidget {
+  const HelpButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => AppButton(
+    label: 'Bantuan pendamping',
+    style: AppButtonStyle.secondary,
+    onPressed: () => Navigator.of(context).pushNamed('/mitra/bantuan'),
+  );
+}
+
+/// Tombol di halaman konten tidak melar selebar layar desktop.
+class NarrowBox extends StatelessWidget {
+  const NarrowBox({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 400),
+    child: child,
+  );
+}
+
+class AppIcon extends StatelessWidget {
+  const AppIcon(this.name, this.size, this.color, {super.key});
+  final String name;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.asset(
+    'assets/icons/$name.svg',
+    width: size,
+    height: size,
+    excludeFromSemantics: true,
+    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+  );
+}
+
+/// Tampilan saat data dimuat atau gagal. [child] muncul begitu data ada.
+class DataView extends StatelessWidget {
+  const DataView({
+    super.key,
+    required this.loaded,
+    required this.error,
+    required this.onRetry,
+    required this.child,
+  });
+
+  final bool loaded;
+  final String? error;
+  final VoidCallback onRetry;
+  final WidgetBuilder child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 24,
+    children: [
+      if (error != null) ...[
+        Notice(error!, error: true),
+        NarrowBox(
+          child: AppButton(
+            label: 'Coba lagi',
+            style: AppButtonStyle.secondary,
+            onPressed: onRetry,
+          ),
+        ),
+      ],
+      if (loaded)
+        child(context)
+      else if (error == null)
+        Semantics(
+          liveRegion: true,
+          child: Row(
+            spacing: 16,
+            children: [
+              ExcludeSemantics(
+                child: SizedBox.square(
+                  dimension: 28,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 4,
+                    color: AppColors.plum,
+                  ),
+                ),
+              ),
+              Expanded(child: Text('Memuat data', style: appText(18))),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
+/// Satu pesanan di daftar. Ketuk untuk membuka detailnya.
+class OrderTile extends StatelessWidget {
+  const OrderTile(this.order, {super.key});
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) => Tappable(
+    color: AppColors.surface,
+    borderColor: AppColors.line,
+    radius: AppRadius.card,
+    onTap: () =>
+        Navigator.of(context)
+            .pushNamed('/mitra/pesanan/detail', arguments: order.id),
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          DisplayTitle(clock(order.scheduledAt), size: 32),
+          Text(order.title, style: appText(18, weight: FontWeight.w600)),
+          Text(
+            '${order.customerName}, ${dayAndClock(order.scheduledAt)}',
+            style: appText(17, color: AppColors.inkMuted),
+          ),
+          Text(
+            'Lihat detail',
+            style: appText(16, weight: FontWeight.w700, color: AppColors.plum),
+          ),
+        ],
+      ),
+    ),
+  );
+}

@@ -11,8 +11,9 @@ Token ada di `lib/theme.dart`. Jangan menulis kode warna langsung di layar.
 
 | Token | Hex | Dipakai untuk |
 |---|---|---|
-| `plum` | `#5A2149` | Header, tombol utama, tab aktif |
-| `kunyit` | `#E3A008` | Aksen, hanya di atas `plum` |
+| `header` | `#5A2149` | Bidang header, isinya selalu terang |
+| `plum` / `onPlum` | `#5A2149` / putih | Tombol utama, tab aktif, dan teks di atasnya |
+| `kunyit` | `#E3A008` | Aksen, hanya di atas `header` |
 | `plum50` | `#F3E6EE` | Panel lembut dan pesan info |
 | `ink` / `inkMuted` | `#2B1428` / `#6B5267` | Teks utama / pendukung |
 | `line` | `#9A6D8C` | Border kontrol (minimal 3:1) |
@@ -22,7 +23,11 @@ Token ada di `lib/theme.dart`. Jangan menulis kode warna langsung di layar.
 - Terong dipilih karena hangat dan tidak mirip aplikasi layanan lain.
 - Kunyit hanya muncul di atas terong (kecuali motif di foto onboarding). Di latar terang kontrasnya kurang, dan
   aksen yang muncul di mana-mana berhenti menjadi aksen.
-- Hanya tema terang. Mode gelap belum dibuat.
+- Tema bawaan terang. Mitra bisa menyalakan kontras tinggi: latar hitam, teks
+  putih, tombol merah muda `#FFD1E6` dengan teks hitam. Nilainya ada di
+  `AppColors`, jadi layar cukup memakai token dan tidak perlu tahu modenya.
+- Terima dan tolak pesanan dibedakan lewat gaya tombol, teks dan getaran, bukan
+  hijau dan merah. Merah hanya untuk kesalahan.
 
 ## Motif: titik tekan
 
@@ -58,6 +63,8 @@ ada bayangan. Kedalaman datang dari bidang warna.
 - Pesan error menyebut nama isiannya, dan fokus pindah ke isian itu.
 - Judul layar memakai `DisplayTitle(screenTitle: true)` supaya dibacakan saat
   layar dibuka.
+- Ukuran teks aplikasi (100% sampai 160%) dikalikan dengan ukuran teks HP dan
+  dibatasi 200%.
 - Animasi berhenti bila sistem meminta gerakan dikurangi.
 
 `test/responsive_test.dart` menjaga ukuran layar, target sentuh, dan kontras.

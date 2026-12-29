@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../api.dart';
+import '../mitra.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'income_tab.dart';
+import 'schedule_tab.dart';
 
-/// Beranda mitra setelah login: status online, jadwal berikutnya, ringkasan.
+/// Ruang kerja mitra setelah login: Beranda, Jadwal, Pendapatan dan Profil.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.initialTab = 0});
+
+  final int initialTab;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -23,18 +27,33 @@ const _tabs = [
 const _contentWidth = 880.0;
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _tab = 0;
-  // shortcut: status online hanya di perangkat; kirim ke server saat endpoint
-  // status_ketersediaan tersedia.
-  bool _online = true;
+  late int _tab = widget.initialTab;
+  String? _onlineError;
+
+  @override
+  void initState() {
+    super.initState();
+    // Setelah frame pertama: refresh memberi tahu widget lain.
+    WidgetsBinding.instance.addPostFrameCallback((_) => mitra.refresh());
+  }
 
   void _goTo(int i) => setState(() => _tab = i);
+
+  Future<void> _toggleOnline() async {
+    setState(() => _onlineError = null);
+    try {
+      await mitra.toggleOnline();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _onlineError = e.message);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     body: PlumStatusBar(
-      child: Builder(
-        builder: (context) {
+      child: ListenableBuilder(
+        listenable: mitra,
+        builder: (context, _) {
           final wide = isTwoPane(context);
           final page = Expanded(
             // Key per tab: tiap tab mulai dari atas, tidak mewarisi posisi gulir.
@@ -82,71 +101,85 @@ class _HomeScreenState extends State<HomeScreen> {
             title: 'Halo, ${firstName(session, fallback: 'Mitra')}',
             subtitle: 'Ruang kerja terapis',
             maxWidth: maxWidth,
-            child: _OnlineToggle(
-              online: _online,
-              onTap: () => setState(() => _online = !_online),
-            ),
+            child: _OnlineToggle(online: mitra.online, onTap: _toggleOnline),
           ),
-          content(_beranda(wide)),
+          content(_data((_) => _beranda(wide))),
         ];
-      case 3:
+      case 1:
+        return [
+          PlumHeader(title: 'Jadwal', maxWidth: maxWidth),
+          content(_data((_) => const ScheduleTab())),
+        ];
+      case 2:
+        return [
+          PlumHeader(
+            title: 'Pendapatan',
+            subtitle: 'Total ${monthName(DateTime.now())}',
+            maxWidth: maxWidth,
+            child: mitra.loaded
+                ? DisplayTitle(
+                    rupiah(totalIncome(mitra.doneSince(startOfMonth()))),
+                    size: 44,
+                    color: AppColors.kunyit,
+                  )
+                : null,
+          ),
+          content(_data((_) => IncomeTab(wide: wide))),
+        ];
+      default:
         return [
           PlumHeader(title: 'Profil', maxWidth: maxWidth),
           content(_profil()),
         ];
-      default:
-        final nama = _tabs[_tab].$1;
-        return [
-          PlumHeader(title: nama, maxWidth: maxWidth),
-          content(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$nama belum tersedia.',
-                  style: appText(22, weight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Halaman ini masih dibuat. Status online tetap bisa diatur dari Beranda.',
-                  style: appText(17, color: AppColors.inkMuted),
-                ),
-                const SizedBox(height: 24),
-                _narrow(
-                  AppButton(
-                    label: 'Kembali ke Beranda',
-                    style: AppButtonStyle.secondary,
-                    onPressed: () => _goTo(0),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ];
     }
   }
 
+  Widget _data(WidgetBuilder child) => DataView(
+    loaded: mitra.loaded,
+    error: mitra.error,
+    onRetry: mitra.refresh,
+    child: child,
+  );
+
   Widget _beranda(bool wide) {
-    // shortcut: angka & jadwal masih contoh dari Figma; ambil dari API mitra nanti.
-    const jadwal = _NextAppointment(
-      time: '14.00',
-      service: 'Refleksi, 60 menit',
-      place: 'Rani, Tebet',
-    );
-    const ringkasan = Column(
+    final waiting = mitra.withStatus(OrderStatus.menunggu).length;
+    final accepted = mitra.withStatus(OrderStatus.diterima);
+    final next = accepted.firstOrNull;
+    final jadwal = next == null
+        ? const SoftPanel(
+            title: 'Belum ada jadwal',
+            note: 'Pesanan yang Anda terima akan muncul di sini.',
+          )
+        : BigFact(
+            label: 'Jadwal berikutnya',
+            value: clock(next.scheduledAt),
+            title: next.title,
+            note: '${next.customerName}, ${dayAndClock(next.scheduledAt)}',
+          );
+    final ringkasan = Column(
       children: [
-        _LedgerRow('Pesanan hari ini', '3'),
-        _LedgerRow('Rating', '4,9 dari 5'),
-        _LedgerRow('Saldo', 'Rp240.000'),
+        LedgerRow('Jadwal hari ini', '${mitra.scheduleOn(0).length}'),
+        LedgerRow(
+          'Pendapatan hari ini',
+          rupiah(totalIncome(mitra.doneSince(dayFromNow(0)))),
+        ),
       ],
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 24,
       children: [
-        const Notice('Jadwal dan angka di bawah ini hanya contoh.'),
+        if (_onlineError != null) Notice(_onlineError!, error: true),
+        NarrowBox(
+          child: AppButton(
+            label: waiting == 0
+                ? 'Cek pesanan masuk'
+                : 'Cek pesanan masuk, $waiting baru',
+            onPressed: () => Navigator.of(context).pushNamed('/mitra/pesanan'),
+          ),
+        ),
         if (wide)
-          const Row(
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 40,
             children: [
@@ -154,8 +187,16 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(child: ringkasan),
             ],
           )
-        else ...const [jadwal, ringkasan],
-        const _ComingSoon(title: 'Panggil pendamping', note: 'Belum tersedia'),
+        else ...[
+          jadwal,
+          ringkasan,
+        ],
+        const NarrowBox(
+          child: Column(
+            spacing: 12,
+            children: [HelpButton(), _AccessibilityButton()],
+          ),
+        ),
       ],
     );
   }
@@ -166,18 +207,36 @@ class _HomeScreenState extends State<HomeScreen> {
     children: [
       Column(
         children: [
-          _LedgerRow('Nama', session?.fullName ?? 'Mitra'),
-          _LedgerRow('Email', session?.email ?? '-'),
+          LedgerRow('Nama', session?.fullName ?? 'Mitra'),
+          LedgerRow('Email', session?.email ?? '-'),
         ],
       ),
-      _narrow(
-        AppButton(
-          label: 'Keluar',
-          style: AppButtonStyle.secondary,
-          onPressed: () => signOut(context),
+      NarrowBox(
+        child: Column(
+          spacing: 12,
+          children: [
+            const _AccessibilityButton(),
+            const HelpButton(),
+            AppButton(
+              label: 'Keluar',
+              style: AppButtonStyle.secondary,
+              onPressed: () => signOut(context),
+            ),
+          ],
         ),
       ),
     ],
+  );
+}
+
+class _AccessibilityButton extends StatelessWidget {
+  const _AccessibilityButton();
+
+  @override
+  Widget build(BuildContext context) => AppButton(
+    label: 'Pengaturan aksesibilitas',
+    style: AppButtonStyle.secondary,
+    onPressed: () => Navigator.of(context).pushNamed('/mitra/aksesibilitas'),
   );
 }
 
@@ -191,14 +250,14 @@ class _OnlineToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = online ? AppColors.ink : Colors.white;
+    final fg = online ? AppColors.onKunyit : Colors.white;
     final keterangan = online
         ? 'Anda siap menerima pesanan.'
         : 'Anda tidak menerima pesanan baru.';
     return Tappable(
       semanticLabel: '${online ? 'Online' : 'Offline'}. $keterangan',
       toggled: online,
-      color: online ? AppColors.kunyit : AppColors.plum,
+      color: online ? AppColors.kunyit : AppColors.header,
       borderColor: online ? null : AppColors.plum300,
       focusColor: Colors.white,
       radius: AppRadius.card,
@@ -208,7 +267,7 @@ class _OnlineToggle extends StatelessWidget {
         child: Row(
           spacing: 16,
           children: [
-            _svg(online ? 'circle_check' : 'circle_minus', 36, fg),
+            AppIcon(online ? 'circle_check' : 'circle_minus', 36, fg),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -237,88 +296,6 @@ class _OnlineToggle extends StatelessWidget {
   }
 }
 
-class _NextAppointment extends StatelessWidget {
-  const _NextAppointment({
-    required this.time,
-    required this.service,
-    required this.place,
-  });
-
-  final String time;
-  final String service;
-  final String place;
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Jadwal berikutnya',
-          style: appText(16, weight: FontWeight.w600, color: AppColors.plum),
-        ),
-        DisplayTitle(time, size: 56),
-        const SizedBox(height: 4),
-        Text(service, style: appText(20, weight: FontWeight.w600)),
-        Text(place, style: appText(17, color: AppColors.inkMuted)),
-      ],
-    ),
-  );
-}
-
-/// Baris label dan nilai. Nilai turun ke baris baru bila tidak muat.
-class _LedgerRow extends StatelessWidget {
-  const _LedgerRow(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppColors.divider)),
-      ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 16,
-        children: [
-          Text(label, style: appText(17, color: AppColors.inkMuted)),
-          Text(value, style: appText(20, weight: FontWeight.w700)),
-        ],
-      ),
-    ),
-  );
-}
-
-/// Fitur yang belum ada: terlihat, berlabel jelas, dan bukan tombol.
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon({required this.title, required this.note});
-  final String title;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.plum50,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: appText(18, weight: FontWeight.w700)),
-          Text(note, style: appText(16, color: AppColors.inkMuted)),
-        ],
-      ),
-    ),
-  );
-}
-
 /// Navigasi: bar bawah di layar sempit, rel kiri di layar lebar. Tab aktif
 /// ditandai blok plum dan teks tebal.
 class _Nav extends StatelessWidget {
@@ -334,14 +311,12 @@ class _Nav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const line = BorderSide(color: AppColors.divider);
+    final line = BorderSide(color: AppColors.divider);
     return FocusTraversalGroup(
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: AppColors.surface,
-          border: vertical
-              ? const Border(right: line)
-              : const Border(top: line),
+          border: vertical ? Border(right: line) : Border(top: line),
         ),
         child: SafeArea(
           right: !vertical,
@@ -402,12 +377,12 @@ class _Nav extends StatelessWidget {
   Widget _item(BuildContext context, int i, {bool beside = false}) {
     final (label, icon) = _tabs[i];
     final active = i == index;
-    final color = active ? Colors.white : AppColors.inkMuted;
+    final color = active ? AppColors.onPlum : AppColors.inkMuted;
     return Tappable(
       semanticLabel: label,
       selected: active,
       color: active ? AppColors.plum : AppColors.surface,
-      focusColor: active ? AppColors.kunyit : AppColors.ink,
+      focusColor: active ? AppColors.focusOnPlum : AppColors.ink,
       radius: AppRadius.input,
       onTap: () => onTap(i),
       child: Container(
@@ -422,7 +397,7 @@ class _Nav extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: beside ? 8 : 4,
             children: [
-              _svg(icon, 24, color),
+              AppIcon(icon, 24, color),
               Text(
                 label,
                 textScaler: MediaQuery.textScalerOf(context)
@@ -441,17 +416,3 @@ class _Nav extends StatelessWidget {
     );
   }
 }
-
-/// Tombol di halaman konten tidak melar selebar layar desktop.
-Widget _narrow(Widget child) => ConstrainedBox(
-  constraints: const BoxConstraints(maxWidth: 400),
-  child: child,
-);
-
-Widget _svg(String name, double size, Color color) => SvgPicture.asset(
-  'assets/icons/$name.svg',
-  width: size,
-  height: size,
-  excludeFromSemantics: true,
-  colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-);

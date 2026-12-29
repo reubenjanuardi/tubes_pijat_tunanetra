@@ -11,6 +11,8 @@ import 'package:tubes_pijat_tunanetra/screens/splash_screen.dart';
 import 'package:tubes_pijat_tunanetra/theme.dart';
 import 'package:tubes_pijat_tunanetra/widgets.dart';
 
+import 'fake_api.dart';
+
 void main() {
   testWidgets('splash -> onboarding -> register -> login -> beranda', (
     tester,
@@ -21,7 +23,11 @@ void main() {
 
     Map<String, dynamic>? sent;
     Map<String, dynamic>? sentSignin;
+    final mitraApi = FakeApi();
     apiClient = MockClient((req) async {
+      if (req.method == 'GET' || req.method == 'PUT') {
+        return mitraApi.handle(req);
+      }
       final body = jsonDecode(req.body) as Map<String, dynamic>;
       switch (req.url.toString().replaceFirst('10.0.2.2', 'localhost')) {
         case 'http://localhost:8000/auth/register':
@@ -124,7 +130,7 @@ void main() {
     // Beranda: toggle online/offline.
     expect(find.text('Online'), findsOneWidget);
     await tester.tap(find.text('Online'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Offline'), findsOneWidget);
     expect(find.text('Anda tidak menerima pesanan baru.'), findsOneWidget);
 
@@ -138,6 +144,7 @@ void main() {
   });
 
   testWidgets('beranda mengikuti role di sesi', (tester) async {
+    apiClient = FakeApi().client;
     addTearDown(() => session = null);
     for (final (role, text) in [
       (Role.pelanggan, 'Akun Anda sudah siap. Pemesanan pijat masih dibuat.'),
