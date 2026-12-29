@@ -18,6 +18,7 @@ BUDI = {
     "full_name": "Budi Santoso",
     "password": "rahasia123",
     "role": "mitra",
+    "gender": "pria",
 }
 
 
@@ -73,6 +74,8 @@ def test_duplicate_email(client: TestClient) -> None:
         {"password": "12345"},
         {"password": "x" * 129},
         {"role": "admin"},
+        {"gender": None},
+        {"gender": "lain"},
     ],
 )
 def test_register_rejects_invalid_data(

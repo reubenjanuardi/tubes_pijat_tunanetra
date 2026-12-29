@@ -15,6 +15,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import app
+from helpers import Headers, account
 
 
 @pytest.fixture
@@ -33,3 +34,13 @@ def client() -> Iterator[TestClient]:
     app.dependency_overrides[get_db] = override
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def mitra(client: TestClient) -> Headers:
+    return account(client, "helmi", "mitra", "pria")
+
+
+@pytest.fixture
+def customer(client: TestClient) -> Headers:
+    return account(client, "sultan", "pelanggan")

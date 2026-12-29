@@ -1,6 +1,6 @@
 """Bentuk request dan response auth."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -9,9 +9,10 @@ from pydantic import (
     EmailStr,
     Field,
     StringConstraints,
+    model_validator,
 )
 
-from app.auth.models import Role
+from app.auth.models import Gender, Role
 
 # Email disimpan huruf kecil supaya Budi@... dan budi@... tidak jadi dua akun.
 Email = Annotated[EmailStr, Field(max_length=254), AfterValidator(str.lower)]
@@ -25,6 +26,17 @@ class RegisterRequest(BaseModel):
     full_name: FullName = Field(examples=["Budi Santoso"])
     password: str = Field(min_length=6, max_length=128, examples=["rahasia123"])
     role: Role = Field(description="Tidak bisa diubah setelah mendaftar.")
+    gender: Gender | None = Field(
+        default=None,
+        description="Wajib untuk mitra, dipakai saat pelanggan memilih terapis.",
+        examples=["pria"],
+    )
+
+    @model_validator(mode="after")
+    def _mitra_needs_gender(self) -> Self:
+        if self.role == Role.MITRA and self.gender is None:
+            raise ValueError("jenis kelamin wajib diisi untuk mitra")
+        return self
 
 
 class LoginRequest(BaseModel):

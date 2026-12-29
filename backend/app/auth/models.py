@@ -15,6 +15,11 @@ class Role(StrEnum):
     MITRA = "mitra"
 
 
+class Gender(StrEnum):
+    PRIA = "pria"
+    WANITA = "wanita"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -28,5 +33,10 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(
         Enum(Role, values_callable=lambda roles: [role.value for role in roles])
+    )
+    # Dipakai saat pelanggan meminta terapis pria atau wanita. Pelanggan sendiri
+    # tidak ditanya.
+    gender: Mapped[Gender | None] = mapped_column(
+        Enum(Gender, values_callable=lambda items: [item.value for item in items])
     )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -52,10 +52,16 @@ def require_role(role: Role) -> Callable[[User], User]:
     return check
 
 
-CurrentMitra = Annotated[User, Depends(require_role(Role.MITRA))]
+def _role_errors(role: Role) -> dict[int | str, dict[str, Any]]:
+    return {
+        401: {"model": ErrorResponse, "description": "Token tidak ada atau tidak valid"},
+        403: {"model": ErrorResponse, "description": f"Bukan akun {role.value}"},
+    }
 
-# Untuk `responses=` di endpoint yang memakai CurrentMitra.
-MITRA_ERRORS: dict[int | str, dict[str, Any]] = {
-    401: {"model": ErrorResponse, "description": "Token tidak ada atau tidak valid"},
-    403: {"model": ErrorResponse, "description": "Bukan akun mitra"},
-}
+
+CurrentMitra = Annotated[User, Depends(require_role(Role.MITRA))]
+CurrentCustomer = Annotated[User, Depends(require_role(Role.PELANGGAN))]
+
+# Untuk `responses=` di endpoint yang memakai dependency di atas.
+MITRA_ERRORS = _role_errors(Role.MITRA)
+CUSTOMER_ERRORS = _role_errors(Role.PELANGGAN)

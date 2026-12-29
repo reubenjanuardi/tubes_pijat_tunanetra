@@ -19,6 +19,7 @@ def register(db: Session, data: RegisterRequest) -> User:
         full_name=data.full_name,
         password_hash=hash_password(data.password),
         role=data.role,
+        gender=data.gender,
     )
     db.add(user)
     try:

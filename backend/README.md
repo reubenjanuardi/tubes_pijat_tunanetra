@@ -46,16 +46,43 @@ Tabel dibuat otomatis saat server mulai. Dokumentasi API:
 | `POST /auth/register` | Daftar sebagai `pelanggan` atau `mitra` | Tidak |
 | `POST /auth/login` | Menukar email dan password dengan token | Tidak |
 | `GET /auth/me` | Data akun yang sedang masuk | Ya |
-| `POST /pesanan` | Membuat pesanan | Pelanggan |
+| `GET /pelanggan/layanan` | Daftar layanan, harga, dan biaya layanan | Pelanggan |
+| `GET /pelanggan/alamat` | Alamat tersimpan | Pelanggan |
+| `PUT /pelanggan/alamat` | Menyimpan alamat | Pelanggan |
+| `POST /pelanggan/pesanan` | Membuat pesanan, server yang memilih mitra | Pelanggan |
+| `GET /pelanggan/pesanan` | Daftar pesanan saya | Pelanggan |
+| `GET /pelanggan/pesanan/{id}` | Detail pesanan saya dan nilai mitranya | Pelanggan |
+| `PATCH /pelanggan/pesanan/{id}` | Membatalkan pesanan | Pelanggan |
+| `POST /pelanggan/pesanan/{id}/ulasan` | Memberi ulasan | Pelanggan |
 | `GET /pesanan` | Daftar pesanan milik mitra | Mitra |
 | `GET /pesanan/{id}` | Detail satu pesanan, termasuk alamat | Mitra |
-| `PATCH /pesanan/{id}` | Menerima, menolak, atau menyelesaikan pesanan | Mitra |
-| `DELETE /pesanan/{id}` | Menghapus pesanan yang ditolak | Mitra |
+| `PATCH /pesanan/{id}` | Menerima, menolak, berangkat, atau menyelesaikan | Mitra |
+| `DELETE /pesanan/{id}` | Membuang pesanan yang ditolak atau dibatalkan dari daftar mitra | Mitra |
 | `GET /mitra/status` | Melihat status online | Mitra |
 | `PUT /mitra/status` | Mengubah status online | Mitra |
 
-Status pesanan: `menunggu` menjadi `diterima` atau `ditolak`, lalu `diterima`
-menjadi `selesai`. Harga dihitung server, dan bagian mitra 70%.
+## Aturan pesanan
+
+```
+menunggu -> diterima -> perjalanan -> selesai
+menunggu -> ditolak                  (oleh mitra)
+menunggu, diterima -> dibatalkan     (oleh pelanggan)
+```
+
+- Server memilih mitra yang online, cocok jenis kelaminnya, dan kosong di jam
+  itu. Yang pesanannya paling sedikit didahulukan. Mitra yang sudah menolak di
+  jam itu tidak dipilih lagi. Mitra yang sudah berangkat tidak menerima pesanan
+  baru sampai sesinya habis, dan tidak menerima pesanan untuk sekarang sampai
+  pesanannya ditandai selesai.
+- Mitra tidak bisa menerima dua pesanan yang jamnya bentrok, atau pesanan yang
+  jadwalnya sudah lewat.
+- Mitra bisa berangkat mulai 3 jam sebelum jadwal, ke satu pesanan dalam satu
+  waktu dan mulai dari yang paling awal, lalu menyelesaikan setelah jadwalnya
+  mulai.
+- Jadwal paling jauh 7 hari lagi.
+- Harga dihitung server. Pelanggan membayar harga layanan ditambah biaya layanan
+  Rp10.000. Bagian mitra 70% dari harga layanan.
+- Metode pembayaran hanya dicatat. Belum ada pembayaran sungguhan.
 
 Error dari endpoint dikirim sebagai `{"detail": "pesan"}` yang siap ditampilkan. Kecuali 422:
 `detail` berisi daftar kesalahan per field.
@@ -66,7 +93,7 @@ Error dari endpoint dikirim sebagai `{"detail": "pesan"}` yang siap ditampilkan.
 app/
   main.py            Membuat app dan memasang router
   core/              Dipakai semua fitur: konfigurasi, database, keamanan
-  auth/              Satu folder per fitur: auth, pesanan, mitra
+  auth/              Satu folder per fitur: auth, pelanggan, pesanan, mitra
     router.py        Endpoint HTTP
     service.py       Aturan bisnis, tidak tahu soal HTTP
     schemas.py       Bentuk request dan response
@@ -75,15 +102,11 @@ app/
 tests/
 ```
 
-## Membuat pesanan contoh
+## Mencoba alur pesanan
 
-Layar pemesanan untuk pelanggan belum ada, jadi pesanan dibuat dari Swagger:
-
-1. Daftar satu akun `mitra` dan satu akun `pelanggan` lewat `POST /auth/register`.
-   Catat `id` mitranya.
-2. Masuk sebagai pelanggan, lalu tempel tokennya lewat tombol **Authorize**.
-3. Kirim `POST /pesanan` dengan `mitra_id` tadi.
-4. Masuk ke aplikasi sebagai mitra. Pesanannya muncul di Beranda.
+1. Di aplikasi, daftar satu akun mitra dan satu akun pelanggan.
+2. Masuk sebagai pelanggan, isi alamat, lalu pesan.
+3. Masuk sebagai mitra di jendela lain. Pesanannya muncul di Beranda.
 
 ## Menambah fitur
 
@@ -99,8 +122,21 @@ Layar pemesanan untuk pelanggan belum ada, jadi pesanan dibuat dari Swagger:
    def list_mitra_reviews(mitra: CurrentMitra): ...
    ```
 
-Tabel yang sudah ada tidak ikut berubah saat modelnya diubah. Selama belum ada
-data penting, hapus tabelnya lalu nyalakan ulang server.
+Aturan bisnis yang menolak suatu aksi cukup melempar `NotAllowed("pesan")` atau
+`NotFound("pesan")` dari `app/core/errors.py` di `service.py`. Jawabannya menjadi
+409 atau 404 dengan pesan itu.
+
+## Setelah kolom tabel berubah
+
+Tabel yang sudah ada tidak ikut berubah saat modelnya diubah. Tandanya: semua
+permintaan dijawab 503, dan log server menulis `Unknown column`. Selama belum ada
+data penting, buat ulang databasenya lalu nyalakan ulang server. Semua akun dan
+pesanan di komputer itu ikut terhapus.
+
+```sql
+DROP DATABASE pijat_tunanetra;
+CREATE DATABASE pijat_tunanetra CHARACTER SET utf8mb4;
+```
 
 ## Test
 
