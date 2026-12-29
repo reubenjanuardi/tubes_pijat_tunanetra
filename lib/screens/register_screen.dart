@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../theme.dart';
 import '../widgets.dart';
 
-/// Register akun pelanggan atau mitra. Field sama dengan form daftar di
-/// inklusiva.id: nama lengkap, email, password, ulangi password.
+/// Register akun pelanggan atau mitra.
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key, required this.mitra});
+  const RegisterScreen({super.key, required this.role});
 
-  final bool mitra;
+  final Role role;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -22,6 +20,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   final _ulangi = TextEditingController();
   bool _loading = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -32,33 +31,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  String? _wajib(String? v) =>
-      (v == null || v.trim().isEmpty) ? 'Wajib diisi.' : null;
+  String? _validNama(String? v) =>
+      (v ?? '').trim().isEmpty ? 'Nama lengkap wajib diisi.' : null;
 
   String? _validPassword(String? v) =>
-      (v ?? '').length < 6 ? 'Minimal 6 karakter.' : null;
+      (v ?? '').length < 6 ? 'Password minimal 6 karakter.' : null;
 
   String? _validUlangi(String? v) =>
       v != _password.text ? 'Password tidak sama.' : null;
 
   Future<void> _daftar() async {
-    if (_loading || !_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
-    final messenger = ScaffoldMessenger.of(context);
+    if (_loading || !validateForm(_formKey)) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       await signUp(
-        idUserRole: widget.mitra ? idUserRoleMitra : idUserRolePelanggan,
+        role: widget.role,
         email: _email.text,
         fullName: _nama.text,
         password: _password.text,
       );
       if (!mounted) return;
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Pendaftaran berhasil. Silakan masuk.')),
+      Navigator.of(context).pushReplacementNamed(
+        '/login',
+        arguments: 'Pendaftaran berhasil. Silakan masuk.',
       );
-      Navigator.of(context).pushReplacementNamed('/login');
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -67,78 +68,63 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return AppScreen(
-      eyebrow: widget.mitra ? 'Mitra terapis' : 'Pelanggan',
-      title: widget.mitra ? 'Daftar sebagai mitra' : 'Daftar sebagai pelanggan',
-      large: true,
+      title: 'Daftar sebagai ${widget.role.name}',
       body: Form(
         key: _formKey,
-        child: SingleChildScrollView(
-          padding: contentPadding,
+        child: AutofillGroup(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 20,
             children: [
-              Text(
-                'Isi data akun. Dokumen verifikasi dilengkapi setelah Anda masuk.',
-                style: appText(16, color: AppColors.ink600),
-              ),
-              const SizedBox(height: 12),
-              InfoCard(
-                title: widget.mitra
-                    ? 'Anda mendaftar sebagai mitra.'
-                    : 'Anda mendaftar sebagai pelanggan.',
-                subtitle: widget.mitra
-                    ? 'Pesanan baru bisa diterima setelah admin menyetujui verifikasi.'
-                    : 'Pesan terapis pijat tunanetra setelah Anda masuk.',
-                titleSize: 18,
-                subtitleSize: 16,
-              ),
-              const SizedBox(height: 12),
+              if (widget.role == Role.mitra)
+                const Notice(
+                  'Dokumen verifikasi dilengkapi setelah Anda masuk. Pesanan '
+                  'baru bisa diterima setelah admin menyetujuinya.',
+                ),
               AppTextField(
-                label: 'Nama lengkap *',
-                hint: 'Masukkan nama lengkap',
+                label: 'Nama lengkap',
                 controller: _nama,
+                keyboardType: TextInputType.name,
                 autofillHints: const [AutofillHints.name],
                 textCapitalization: TextCapitalization.words,
-                validator: _wajib,
+                validator: _validNama,
               ),
-              const SizedBox(height: 12),
               AppTextField(
-                label: 'Email *',
+                label: 'Email',
                 hint: 'contoh@email.com',
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 validator: validEmail,
               ),
-              const SizedBox(height: 12),
               PasswordField(
-                label: 'Password *',
-                hint: 'Minimal 6 karakter',
+                label: 'Password',
+                helper: 'Minimal 6 karakter',
                 controller: _password,
                 autofillHints: const [AutofillHints.newPassword],
                 validator: _validPassword,
               ),
-              const SizedBox(height: 12),
               PasswordField(
-                label: 'Ulangi password *',
-                hint: 'Ketik ulang password',
+                label: 'Ulangi password',
                 controller: _ulangi,
+                autofillHints: const [AutofillHints.newPassword],
                 validator: _validUlangi,
+                onSubmitted: _daftar,
               ),
             ],
           ),
         ),
       ),
       actions: [
+        if (_error != null) Notice(_error!, error: true),
         AppButton(
           label: _loading ? 'Mendaftar…' : 'Daftar',
-          large: true,
+          loading: _loading,
           onPressed: _daftar,
         ),
         AppButton(
           label: 'Sudah punya akun? Masuk',
-          large: true,
-          secondary: true,
+          style: AppButtonStyle.secondary,
           onPressed: () => Navigator.of(context).pushReplacementNamed('/login'),
         ),
       ],

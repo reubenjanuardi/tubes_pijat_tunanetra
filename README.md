@@ -1,17 +1,33 @@
-# tubes_pijat_tunanetra
+# Pijat Tunanetra
 
-A new Flutter project.
+Aplikasi pemesanan pijat dari terapis tunanetra, untuk pelanggan dan mitra.
 
-## Getting Started
+| Bagian | Lokasi | Teknologi |
+|---|---|---|
+| Aplikasi | `lib/` | Flutter |
+| Backend | `backend/` | FastAPI, SQLAlchemy, MySQL |
+| Arah desain | `DESIGN.md` | |
 
-This project is a starting point for a Flutter application.
+## Menjalankan
 
-A few resources to get you started if this is your first Flutter project:
+1. Nyalakan MySQL dan backend. Langkahnya ada di [backend/README.md](backend/README.md).
+2. Jalankan aplikasi:
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+   ```
+   flutter pub get
+   flutter run -d chrome
+   ```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Aplikasi mencari backend di `http://localhost:8000` (emulator Android:
+`http://10.0.2.2:8000`). Untuk HP fisik, jalankan backend dengan
+`--host 0.0.0.0` dan pakai IP komputer:
+
+```
+flutter run --dart-define=API_BASE_URL=http://192.168.1.10:8000
+```
+
+## Test
+
+```
+flutter test
+```

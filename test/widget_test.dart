@@ -6,7 +6,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tubes_pijat_tunanetra/api.dart';
 import 'package:tubes_pijat_tunanetra/main.dart';
+import 'package:tubes_pijat_tunanetra/screens/register_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/splash_screen.dart';
+import 'package:tubes_pijat_tunanetra/theme.dart';
+import 'package:tubes_pijat_tunanetra/widgets.dart';
 
 void main() {
   testWidgets('splash -> onboarding -> register -> login -> beranda', (
@@ -20,25 +23,22 @@ void main() {
     Map<String, dynamic>? sentSignin;
     apiClient = MockClient((req) async {
       final body = jsonDecode(req.body) as Map<String, dynamic>;
-      switch (req.url.toString()) {
-        case 'https://inklusiva.id/api/go/api/v1/auth/signup':
+      switch (req.url.toString().replaceFirst('10.0.2.2', 'localhost')) {
+        case 'http://localhost:8000/auth/register':
           sent = body;
-          return http.Response('{"message":"user created"}', 201);
-        case 'https://inklusiva.id/api/go/api/v1/auth/signin':
+          return http.Response('{}', 201);
+        case 'http://localhost:8000/auth/login':
           sentSignin = body;
           return http.Response(
             jsonEncode({
               'access_token': 'a',
-              'refresh_token': 'r',
-              'email': 'budi@example.com',
-              'full_name': 'Budi Santoso',
-              'roles': [
-                {
-                  'id_user_assignment': 1,
-                  'id_user_role': 20,
-                  'user_role': 'Mitra',
-                },
-              ],
+              'token_type': 'bearer',
+              'user': {
+                'id': 1,
+                'email': 'budi@example.com',
+                'full_name': 'Budi Santoso',
+                'role': 'mitra',
+              },
             }),
             200,
           );
@@ -52,24 +52,30 @@ void main() {
       findsOneWidget,
     );
 
+    expect(
+      Localizations.localeOf(tester.element(find.byType(SplashScreen))),
+      const Locale('id'),
+    );
+
     await tester.pump(SplashScreen.duration);
     await tester.pumpAndSettle();
     expect(find.text('Profesional, dekat Anda'), findsOneWidget);
 
     await tester.tap(find.text('Lewati'));
     await tester.pumpAndSettle();
-    expect(find.text('Anda ingin mendaftar sebagai apa?'), findsOneWidget);
+    expect(find.text('Daftar sebagai siapa?'), findsOneWidget);
     await tester.tap(find.text('Mitra'));
     await tester.pumpAndSettle();
     expect(find.text('Daftar sebagai mitra'), findsOneWidget);
     final daftar = find.widgetWithText(TextButton, 'Daftar');
 
     // Kirim kosong: validasi muncul, tidak ada request.
+    await tester.ensureVisible(daftar);
     await tester.tap(daftar);
     await tester.pumpAndSettle();
-    expect(find.text('Wajib diisi.'), findsOneWidget);
+    expect(find.text('Nama lengkap wajib diisi.'), findsOneWidget);
     expect(find.text('Masukkan email yang valid.'), findsOneWidget);
-    expect(find.text('Minimal 6 karakter.'), findsOneWidget);
+    expect(find.text('Password minimal 6 karakter.'), findsOneWidget);
     expect(sent, isNull);
 
     final fields = find.byType(TextFormField);
@@ -77,19 +83,21 @@ void main() {
     await tester.enterText(fields.at(1), 'budi@example.com');
     await tester.enterText(fields.at(2), 'password123');
     await tester.enterText(fields.at(3), 'password12');
+    await tester.ensureVisible(daftar);
     await tester.tap(daftar);
     await tester.pumpAndSettle();
     expect(find.text('Password tidak sama.'), findsOneWidget);
     expect(sent, isNull);
 
     await tester.enterText(fields.at(3), 'password123');
+    await tester.ensureVisible(daftar);
     await tester.tap(daftar);
     await tester.pumpAndSettle();
     expect(sent, {
       'email': 'budi@example.com',
       'full_name': 'Budi Santoso',
-      'master_password': 'password123',
-      'id_user_role': 20,
+      'password': 'password123',
+      'role': 'mitra',
     });
 
     expect(find.text('Pendaftaran berhasil. Silakan masuk.'), findsOneWidget);
@@ -109,15 +117,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(sentSignin, {
       'email': 'budi@example.com',
-      'master_password': 'password123',
+      'password': 'password123',
     });
     expect(find.text('Halo, Budi'), findsOneWidget);
 
     // Beranda: toggle online/offline.
-    expect(find.text('ONLINE'), findsOneWidget);
-    await tester.tap(find.text('ONLINE'));
+    expect(find.text('Online'), findsOneWidget);
+    await tester.tap(find.text('Online'));
     await tester.pump();
-    expect(find.text('OFFLINE'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
     expect(find.text('Anda tidak menerima pesanan baru.'), findsOneWidget);
 
     // Keluar lewat tab Profil.
@@ -127,5 +135,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(session, isNull);
     expect(find.widgetWithText(TextButton, 'Masuk'), findsOneWidget);
+  });
+
+  testWidgets('beranda mengikuti role di sesi', (tester) async {
+    addTearDown(() => session = null);
+    for (final (role, text) in [
+      (Role.pelanggan, 'Akun Anda sudah siap. Pemesanan pijat masih dibuat.'),
+      (Role.mitra, 'Ruang kerja terapis'),
+      (null, 'Untuk pelanggan dan mitra.'),
+    ]) {
+      session = role == null
+          ? null
+          : Session(
+              accessToken: 't',
+              email: 'a@b.co',
+              fullName: 'A',
+              role: role,
+            );
+      await tester.pumpWidget(PijatTunanetraApp(key: UniqueKey()));
+      await tester.pump(SplashScreen.duration);
+      await tester.pumpAndSettle();
+      tester.state<NavigatorState>(find.byType(Navigator)).pushNamed('/home');
+      await tester.pumpAndSettle();
+      expect(find.text(text), findsOneWidget, reason: '$role');
+    }
+  });
+
+  testWidgets('refresh browser di /home mulai dari splash', (tester) async {
+    tester.platformDispatcher.defaultRouteNameTestValue = '/home';
+    addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    await tester.pumpWidget(const PijatTunanetraApp());
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.text('Ruang kerja terapis'), findsNothing);
+    await tester.pump(SplashScreen.duration);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('error server terlihat walau dikirim dari keyboard', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    apiClient = MockClient(
+      (_) async => http.Response('{"detail":"Email sudah terdaftar."}', 409),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: const RegisterScreen(role: Role.mitra),
+      ),
+    );
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Budi');
+    await tester.enterText(fields.at(1), 'budi@example.com');
+    await tester.enterText(fields.at(2), 'password123');
+    await tester.enterText(fields.at(3), 'password123');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final notice = tester.getRect(
+      find.widgetWithText(Notice, 'Email sudah terdaftar.'),
+    );
+    expect(notice.top, greaterThanOrEqualTo(0));
+    expect(notice.bottom, lessThanOrEqualTo(640));
   });
 }

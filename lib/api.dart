@@ -1,41 +1,60 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-/// Base URL server INKLUSIVA (environment `baseUrl`). Ganti environment lain:
-/// `flutter run --dart-define=API_BASE_URL=https://...`
-const apiBaseUrl = String.fromEnvironment(
-  'API_BASE_URL',
-  defaultValue: 'https://inklusiva.id/api/go',
-);
+const _baseUrlOverride = String.fromEnvironment('API_BASE_URL');
 
-/// Kode role signup: 20 = mitra, 10 = pelanggan.
-// shortcut: 10 untuk pelanggan ditebak dari test lama, konfirmasi ke backend INKLUSIVA.
-const idUserRoleMitra = 20;
-const idUserRolePelanggan = 10;
+/// Alamat backend di folder `backend/`. Emulator Android melihat komputer
+/// sebagai 10.0.2.2. Untuk HP fisik, pakai IP komputer:
+/// `flutter run --dart-define=API_BASE_URL=http://192.168.1.10:8000`
+String get apiBaseUrl {
+  if (_baseUrlOverride.isNotEmpty) {
+    return _baseUrlOverride.replaceFirst(RegExp(r'/+$'), '');
+  }
+  final androidEmulator =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  return androidEmulator ? 'http://10.0.2.2:8000' : 'http://localhost:8000';
+}
 
 /// Diganti di test dengan `MockClient`.
 http.Client apiClient = http.Client();
 
+/// Peran akun. Namanya sama dengan nilai `role` di API.
+enum Role { pelanggan, mitra }
+
 class ApiException implements Exception {
   const ApiException(this.message);
+
+  /// Siap ditampilkan ke pengguna.
   final String message;
   @override
   String toString() => message;
 }
 
-/// Hasil signin yang dipakai app.
+/// Hasil login yang dipakai app.
 class Session {
   const Session({
     required this.accessToken,
-    required this.refreshToken,
     required this.email,
     required this.fullName,
+    required this.role,
   });
+
+  factory Session.fromJson(Map<String, dynamic> json) {
+    final user = json['user'] as Map<String, dynamic>;
+    return Session(
+      accessToken: json['access_token'] as String,
+      email: user['email'] as String,
+      fullName: user['full_name'] as String,
+      role: Role.values.byName(user['role'] as String),
+    );
+  }
+
   final String accessToken;
-  final String refreshToken;
   final String email;
   final String fullName;
+  final Role role;
 }
 
 /// Sesi login aktif.
@@ -43,71 +62,40 @@ class Session {
 // flutter_secure_storage saat butuh tetap login.
 Session? session;
 
-/// POST /api/v1/auth/signup untuk [idUserRole]. Lempar [ApiException] bila gagal.
+/// POST /auth/register. Lempar [ApiException] bila gagal.
 Future<void> signUp({
-  required int idUserRole,
+  required Role role,
   required String email,
   required String fullName,
   required String password,
-}) async {
-  final res = await _post('/api/v1/auth/signup', {
-    'email': email.trim(),
-    'full_name': fullName.trim(),
-    'master_password': password,
-    'id_user_role': idUserRole,
-  });
-  if (_ok(res)) return;
-  throw ApiException(switch (res.statusCode) {
-    409 => 'Email sudah terdaftar. Silakan masuk.',
-    400 => 'Data tidak valid. Periksa kembali isian Anda.',
-    _ => _gagal('Pendaftaran', res),
-  });
-}
+}) => _post('/auth/register', {
+  'email': email.trim(),
+  'full_name': fullName.trim(),
+  'password': password,
+  'role': role.name,
+});
 
-/// POST /api/v1/auth/signin. Mengisi [session] bila berhasil.
+/// POST /auth/login. Mengisi [session] bila berhasil.
 Future<Session> signIn({
   required String email,
   required String password,
 }) async {
-  final res = await _post('/api/v1/auth/signin', {
+  final body = await _post('/auth/login', {
     'email': email.trim(),
-    'master_password': password,
+    'password': password,
   });
-  if (!_ok(res)) {
-    throw ApiException(switch (res.statusCode) {
-      401 => 'Email atau password salah.',
-      400 => 'Data tidak valid. Periksa kembali isian Anda.',
-      _ => _gagal('Masuk', res),
-    });
-  }
-  final Map<String, dynamic> json;
   try {
-    json = jsonDecode(res.body) as Map<String, dynamic>;
+    return session = Session.fromJson(jsonDecode(body) as Map<String, dynamic>);
   } catch (_) {
     throw const ApiException('Respons server tidak dikenali.');
   }
-  final roles = json['roles'];
-  if (roles is List &&
-      roles.isNotEmpty &&
-      !roles.any(
-        (r) =>
-            r is Map &&
-            (r['id_user_role'] == idUserRoleMitra ||
-                r['id_user_role'] == idUserRolePelanggan),
-      )) {
-    throw const ApiException('Akun ini bukan akun pelanggan atau mitra.');
-  }
-  return session = Session(
-    accessToken: json['access_token'] as String? ?? '',
-    refreshToken: json['refresh_token'] as String? ?? '',
-    email: json['email'] as String? ?? email.trim(),
-    fullName: json['full_name'] as String? ?? '',
-  );
 }
 
-Future<http.Response> _post(String path, Map<String, Object> body) async {
+/// Isi respons bila sukses. Selain itu lempar [ApiException].
+Future<String> _post(String path, Map<String, Object> body) async {
+  final http.Response res;
   try {
-    return await apiClient
+    res = await apiClient
         .post(
           Uri.parse('$apiBaseUrl$path'),
           headers: {'Content-Type': 'application/json'},
@@ -119,19 +107,23 @@ Future<http.Response> _post(String path, Map<String, Object> body) async {
       'Tidak dapat terhubung ke server. Periksa koneksi Anda.',
     );
   }
+  final text = utf8.decode(res.bodyBytes, allowMalformed: true);
+  if (res.statusCode >= 200 && res.statusCode < 300) return text;
+  throw ApiException(_errorMessage(res.statusCode, text));
 }
 
-bool _ok(http.Response res) => res.statusCode >= 200 && res.statusCode < 300;
-
-String _gagal(String aksi, http.Response res) => res.statusCode == 429
-    ? 'Terlalu banyak percobaan. Coba lagi beberapa saat lagi.'
-    : '$aksi gagal (kode ${res.statusCode}). ${_serverError(res.body)}'.trim();
-
-/// Server mengirim `{"error": "...", "details": "..."}` saat gagal.
-String _serverError(String body) {
+/// API mengirim `{"detail": "..."}` berisi pesan siap tampil, kecuali 422 yang
+/// berisi daftar kesalahan per field.
+String _errorMessage(int statusCode, String body) {
   try {
-    final json = jsonDecode(body);
-    if (json is Map && json['error'] is String) return json['error'] as String;
+    final detail = (jsonDecode(body) as Map)['detail'];
+    if (detail is String) return detail;
+    return switch (((detail as List).first as Map)['loc']) {
+      [_, 'email'] => 'Email tidak valid. Periksa kembali email Anda.',
+      [_, 'full_name'] => 'Nama lengkap maksimal 100 karakter.',
+      [_, 'password'] => 'Password harus 6 sampai 128 karakter.',
+      _ => 'Data tidak valid. Periksa kembali isian Anda.',
+    };
   } catch (_) {}
-  return '';
+  return 'Server bermasalah (kode $statusCode). Coba lagi nanti.';
 }

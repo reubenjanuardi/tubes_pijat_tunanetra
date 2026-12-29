@@ -4,72 +4,72 @@ import 'package:http/testing.dart';
 import 'package:tubes_pijat_tunanetra/api.dart';
 
 void main() {
-  Future<String?> errorFor(Future<http.Response> Function() respond) async {
+  Future<String?> errorOf(
+    Future<void> Function() call,
+    Future<http.Response> Function() respond,
+  ) async {
     apiClient = MockClient((_) => respond());
     try {
-      await signUp(
-        idUserRole: idUserRoleMitra,
-        email: 'a@b.co',
-        fullName: 'A',
-        password: 'password123',
-      );
+      await call();
       return null;
     } on ApiException catch (e) {
       return e.message;
     }
   }
 
-  test('signUp memetakan status ke pesan', () async {
-    expect(await errorFor(() async => http.Response('', 201)), isNull);
+  Future<void> register() => signUp(
+    role: Role.pelanggan,
+    email: 'a@b.co',
+    fullName: 'A',
+    password: 'password123',
+  );
+  Future<void> login() => signIn(email: 'a@b.co', password: 'x');
+
+  test('pesan error dari server ditampilkan apa adanya', () async {
+    expect(await errorOf(register, () async => http.Response('{}', 201)), null);
     expect(
-      await errorFor(() async => http.Response('', 409)),
-      'Email sudah terdaftar. Silakan masuk.',
+      await errorOf(
+        register,
+        () async => http.Response('{"detail":"Email sudah terdaftar."}', 409),
+      ),
+      'Email sudah terdaftar.',
     );
     expect(
-      await errorFor(() async => http.Response('', 400)),
+      await errorOf(
+        register,
+        () async => http.Response('{"detail":[{"loc":["body"]}]}', 422),
+      ),
       'Data tidak valid. Periksa kembali isian Anda.',
     );
     expect(
-      await errorFor(() async => http.Response('', 500)),
-      'Pendaftaran gagal (kode 500).',
+      await errorOf(
+        register,
+        () async => http.Response('{"detail":[{"loc":["body","email"]}]}', 422),
+      ),
+      'Email tidak valid. Periksa kembali email Anda.',
     );
     expect(
-      await errorFor(() async => throw http.ClientException('down')),
+      await errorOf(register, () async => http.Response('<html>', 500)),
+      'Server bermasalah (kode 500). Coba lagi nanti.',
+    );
+    expect(
+      await errorOf(register, () async => throw http.ClientException('down')),
       'Tidak dapat terhubung ke server. Periksa koneksi Anda.',
     );
   });
 
-  test('signIn memetakan status & cek role', () async {
-    Future<String?> err(int code, String body) async {
-      apiClient = MockClient((_) async => http.Response(body, code));
-      try {
-        await signIn(email: 'a@b.co', password: 'x');
-        return null;
-      } on ApiException catch (e) {
-        return e.message;
-      }
-    }
-
+  test('signIn mengisi session dengan role', () async {
+    session = null;
     expect(
-      await err(401, '{"error":"invalid email or password"}'),
-      'Email atau password salah.',
+      await errorOf(login, () async => http.Response('{"user":{}}', 200)),
+      'Respons server tidak dikenali.',
     );
-    expect(
-      await err(429, 'You have reached maximum request limit.'),
-      'Terlalu banyak percobaan. Coba lagi beberapa saat lagi.',
-    );
-    expect(
-      await err(200, '{"full_name":"A","roles":[{"id_user_role":99}]}'),
-      'Akun ini bukan akun pelanggan atau mitra.',
-    );
-    expect(
-      await err(200, '{"full_name":"A","roles":[{"id_user_role":10}]}'),
-      isNull,
-    );
-    expect(
-      await err(200, '{"full_name":"A","roles":[{"id_user_role":20}]}'),
-      isNull,
-    );
-    expect(session?.fullName, 'A');
+    expect(session, isNull);
+    const body =
+        '{"access_token":"t","token_type":"bearer","user":{"id":1,'
+        '"email":"a@b.co","full_name":"A","role":"pelanggan"}}';
+    expect(await errorOf(login, () async => http.Response(body, 200)), isNull);
+    expect(session?.role, Role.pelanggan);
+    expect(session?.accessToken, 't');
   });
 }

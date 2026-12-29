@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sama dengan AppColors.plum, supaya tidak ada kilatan putih sebelum splash. -->
+    <color name="splash">#5A2149</color>
+</resources>

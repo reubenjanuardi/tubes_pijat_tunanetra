@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../theme.dart';
 import '../widgets.dart';
 
-/// Login pelanggan & mitra. Field sama dengan form masuk inklusiva.id: email & password.
+/// Login pelanggan & mitra. Argumen route (opsional) adalah pesan yang
+/// ditampilkan di atas form.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -17,6 +17,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _loading = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -26,16 +27,17 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _masuk() async {
-    if (_loading || !_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
-    final messenger = ScaffoldMessenger.of(context);
+    if (_loading || !validateForm(_formKey)) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       await signIn(email: _email.text, password: _password.text);
       if (!mounted) return;
-      messenger.hideCurrentSnackBar();
       Navigator.of(context).pushNamedAndRemoveUntil('/home', (_) => false);
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -43,22 +45,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pesan = ModalRoute.of(context)?.settings.arguments;
     return AppScreen(
-      eyebrow: 'Pijat Tunanetra',
       title: 'Masuk',
-      large: true,
+      subtitle: 'Untuk pelanggan dan mitra.',
       body: Form(
         key: _formKey,
-        child: SingleChildScrollView(
-          padding: contentPadding,
+        child: AutofillGroup(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 20,
             children: [
-              Text(
-                'Masuk untuk melanjutkan ke akun Anda.',
-                style: appText(16, color: AppColors.ink600),
-              ),
-              const SizedBox(height: 12),
+              if (pesan is String && _error == null) Notice(pesan, live: true),
               AppTextField(
                 label: 'Email',
                 hint: 'contoh@email.com',
@@ -67,30 +65,32 @@ class _LoginScreenState extends State<LoginScreen> {
                 autofillHints: const [AutofillHints.email],
                 validator: validEmail,
               ),
-              const SizedBox(height: 12),
               PasswordField(
                 label: 'Password',
-                hint: 'Masukkan password',
                 controller: _password,
                 autofillHints: const [AutofillHints.password],
-                validator: (v) => (v ?? '').isEmpty ? 'Wajib diisi.' : null,
+                validator: (v) =>
+                    (v ?? '').isEmpty ? 'Password wajib diisi.' : null,
+                onSubmitted: _masuk,
               ),
             ],
           ),
         ),
       ),
       actions: [
+        if (_error != null) Notice(_error!, error: true),
         AppButton(
           label: _loading ? 'Memproses…' : 'Masuk',
-          large: true,
+          loading: _loading,
           onPressed: _masuk,
         ),
         AppButton(
           label: 'Belum punya akun? Daftar',
-          large: true,
-          secondary: true,
+          style: AppButtonStyle.secondary,
+          // Pilih peran bisa sudah ada di bawah layar ini; jangan menumpuknya.
           onPressed: () =>
-              Navigator.of(context).pushReplacementNamed('/register'),
+              Navigator.of(context)
+                  .pushNamedAndRemoveUntil('/register', (_) => false),
         ),
       ],
     );

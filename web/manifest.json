@@ -1,11 +1,11 @@
 {
-    "name": "tubes_pijat_tunanetra",
-    "short_name": "tubes_pijat_tunanetra",
+    "name": "Pijat Tunanetra",
+    "short_name": "Pijat Tunanetra",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#5A2149",
+    "theme_color": "#5A2149",
+    "description": "Pesan pijat dari terapis tunanetra terlatih.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
