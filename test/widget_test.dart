@@ -80,6 +80,7 @@ void main() {
     await tester.tap(daftar);
     await tester.pumpAndSettle();
     expect(find.text('Nama lengkap wajib diisi.'), findsOneWidget);
+    expect(find.text('Pilih jenis kelamin Anda.'), findsOneWidget);
     expect(find.text('Masukkan email yang valid.'), findsOneWidget);
     expect(find.text('Password minimal 6 karakter.'), findsOneWidget);
     expect(sent, isNull);
@@ -89,6 +90,25 @@ void main() {
     await tester.enterText(fields.at(1), 'budi@example.com');
     await tester.enterText(fields.at(2), 'password123');
     await tester.enterText(fields.at(3), 'password12');
+    // Fokus pindah ke isian pertama yang salah, walaupun bukan kolom teks.
+    await tester.ensureVisible(daftar);
+    await tester.tap(daftar);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ChoiceTile, 'Pria'),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Focus &&
+              w == FocusManager.instance.primaryFocus!.context!.widget,
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Wanita'));
+    await tester.tap(find.text('Wanita'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih jenis kelamin Anda.'), findsNothing);
     await tester.ensureVisible(daftar);
     await tester.tap(daftar);
     await tester.pumpAndSettle();
@@ -104,6 +124,7 @@ void main() {
       'full_name': 'Budi Santoso',
       'password': 'password123',
       'role': 'mitra',
+      'gender': 'wanita',
     });
 
     expect(find.text('Pendaftaran berhasil. Silakan masuk.'), findsOneWidget);
@@ -147,7 +168,7 @@ void main() {
     apiClient = FakeApi().client;
     addTearDown(() => session = null);
     for (final (role, text) in [
-      (Role.pelanggan, 'Akun Anda sudah siap. Pemesanan pijat masih dibuat.'),
+      (Role.pelanggan, 'Terapis datang ke alamat Anda'),
       (Role.mitra, 'Ruang kerja terapis'),
       (null, 'Untuk pelanggan dan mitra.'),
     ]) {
@@ -194,6 +215,7 @@ void main() {
       ),
     );
     final fields = find.byType(TextFormField);
+    await tester.tap(find.text('Pria'));
     await tester.enterText(fields.at(0), 'Budi');
     await tester.enterText(fields.at(1), 'budi@example.com');
     await tester.enterText(fields.at(2), 'password123');

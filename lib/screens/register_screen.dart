@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 /// Register akun pelanggan atau mitra.
@@ -19,6 +20,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _ulangi = TextEditingController();
+  Gender? _gender;
   bool _loading = false;
   String? _error;
 
@@ -52,6 +54,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         email: _email.text,
         fullName: _nama.text,
         password: _password.text,
+        gender: _gender,
       );
       if (!mounted) return;
       Navigator.of(context).pushReplacementNamed(
@@ -76,11 +79,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 20,
             children: [
-              if (widget.role == Role.mitra)
-                const Notice(
-                  'Dokumen verifikasi dilengkapi setelah Anda masuk. Pesanan '
-                  'baru bisa diterima setelah admin menyetujuinya.',
-                ),
               AppTextField(
                 label: 'Nama lengkap',
                 controller: _nama,
@@ -89,6 +87,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 textCapitalization: TextCapitalization.words,
                 validator: _validNama,
               ),
+              if (widget.role == Role.mitra)
+                _GenderField(onChanged: (gender) => _gender = gender),
               AppTextField(
                 label: 'Email',
                 hint: 'contoh@email.com',
@@ -130,4 +130,44 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ],
     );
   }
+}
+
+/// Dipakai saat pelanggan meminta terapis pria atau wanita.
+class _GenderField extends StatelessWidget {
+  const _GenderField({required this.onChanged});
+  final ValueChanged<Gender> onChanged;
+
+  @override
+  Widget build(BuildContext context) => FormField<Gender>(
+    validator: (gender) => gender == null ? 'Pilih jenis kelamin Anda.' : null,
+    autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+    builder: (field) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text('Jenis kelamin', style: appText(16, weight: FontWeight.w600)),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final gender in Gender.values)
+              ChoiceTile(
+                label: gender.label,
+                selected: gender == field.value,
+                onTap: () {
+                  field.didChange(gender);
+                  onChanged(gender);
+                },
+              ),
+          ],
+        ),
+        if (field.errorText != null)
+          Semantics(liveRegion: true, child: FieldError(field.errorText!)),
+        Text(
+          'Pelanggan bisa meminta terapis pria atau wanita.',
+          style: appText(15, color: AppColors.inkMuted),
+        ),
+      ],
+    ),
+  );
 }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'api.dart';
+import 'customer.dart';
 import 'mitra.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -628,6 +629,7 @@ class AppTextField extends StatefulWidget {
     this.validator,
     this.textCapitalization = TextCapitalization.none,
     this.obscureText = false,
+    this.maxLines = 1,
     this.suffixIcon,
     this.onSubmitted,
   });
@@ -635,6 +637,9 @@ class AppTextField extends StatefulWidget {
   final String label;
   final TextEditingController? controller;
   final String? hint;
+
+  /// Lebih dari satu: isian tumbuh sampai sekian baris.
+  final int maxLines;
 
   /// Petunjuk yang tetap terlihat saat mengetik.
   final String? helper;
@@ -694,30 +699,18 @@ class _AppTextFieldState extends State<AppTextField> {
             },
             textCapitalization: widget.textCapitalization,
             obscureText: widget.obscureText,
-            textInputAction: widget.onSubmitted == null
+            minLines: widget.maxLines == 1 ? null : 2,
+            maxLines: widget.maxLines,
+            textInputAction: widget.maxLines > 1
+                ? TextInputAction.newline
+                : widget.onSubmitted == null
                 ? TextInputAction.next
                 : TextInputAction.done,
             onFieldSubmitted: widget.onSubmitted == null
                 ? null
                 : (_) => widget.onSubmitted!(),
             style: appText(18, weight: FontWeight.w500),
-            errorBuilder: (context, message) => Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: [
-                Icon(Icons.error_outline, size: 20, color: AppColors.error),
-                Expanded(
-                  child: Text(
-                    message,
-                    style: appText(
-                      15,
-                      weight: FontWeight.w600,
-                      color: AppColors.error,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            errorBuilder: (_, message) => FieldError(message),
             decoration: InputDecoration(
               hintText: widget.hint,
               hintStyle: appText(18, color: AppColors.inkMuted),
@@ -742,6 +735,27 @@ class _AppTextFieldState extends State<AppTextField> {
       ],
     );
   }
+}
+
+/// Pesan salah di bawah satu isian.
+class FieldError extends StatelessWidget {
+  const FieldError(this.message, {super.key});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 8,
+    children: [
+      Icon(Icons.error_outline, size: 20, color: AppColors.error),
+      Expanded(
+        child: Text(
+          message,
+          style: appText(15, weight: FontWeight.w600, color: AppColors.error),
+        ),
+      ),
+    ],
+  );
 }
 
 /// [AppTextField] untuk password dengan tombol tampilkan/sembunyikan.
@@ -887,15 +901,38 @@ bool validateForm(GlobalKey<FormState> key) {
         ? Duration.zero
         : const Duration(milliseconds: 250),
   );
-  void focusInput(Element element) {
+  FocusNode? input;
+  void findInput(Element element) {
     final widget = element.widget;
     widget is EditableText
-        ? widget.focusNode.requestFocus()
-        : element.visitChildren(focusInput);
+        ? input = widget.focusNode
+        : element.visitChildren(findInput);
   }
 
-  (field as Element).visitChildren(focusInput);
+  bool inField(FocusNode node) {
+    var inside = false;
+    node.context?.visitAncestorElements((e) => !(inside = e == field));
+    return inside;
+  }
+
+  (field as Element).visitChildren(findInput);
+  // Isian berupa pilihan tidak punya kolom teks: fokus ke pilihan pertamanya.
+  input ??= FocusScope.of(field).traversalDescendants
+      .where(inField)
+      .firstOrNull;
+  input?.requestFocus();
   return false;
+}
+
+/// Tutup layar ini setelah aksinya berhasil. `pop` saja akan menutup layar lain
+/// bila pengguna sudah menutup layar ini, atau membuka layar di atasnya.
+void closeScreen(BuildContext context, [Object? result]) {
+  final route = ModalRoute.of(context)!;
+  if (route.isCurrent) {
+    Navigator.of(context).pop(result);
+  } else if (route.isActive) {
+    Navigator.of(context).removeRoute(route);
+  }
 }
 
 /// Kata pertama dari nama di [session], untuk sapaan.
@@ -904,12 +941,20 @@ String firstName(Session? session, {required String fallback}) {
   return name.isEmpty ? fallback : name.split(RegExp(r'\s+')).first;
 }
 
-/// Hapus sesi, data kerja dan pengaturan, lalu kembali ke halaman masuk.
-void signOut(BuildContext context) {
-  session = null;
+/// Buang data dan pengaturan akun sebelumnya.
+void clearAccountData() {
   mitra = MitraStore();
+  customer = CustomerStore();
   settings.reset();
-  Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);
+}
+
+/// Hapus sesi dan datanya, lalu kembali ke halaman masuk. [message] ditampilkan
+/// di sana.
+void signOut(BuildContext context, {String? message}) {
+  session = null;
+  clearAccountData();
+  Navigator.of(context)
+      .pushNamedAndRemoveUntil('/login', (_) => false, arguments: message);
 }
 
 /// Validasi email sederhana, dipakai register & login.
@@ -1162,6 +1207,44 @@ class DataView extends StatelessWidget {
               Expanded(child: Text('Memuat data', style: appText(18))),
             ],
           ),
+        ),
+    ],
+  );
+}
+
+/// Pilih satu hari, mulai dari hari ini.
+class DayPicker extends StatelessWidget {
+  const DayPicker({
+    super.key,
+    required this.days,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final int days;
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  /// "Hari ini, Rabu, 30 Desember"
+  static String longName(int day) {
+    final d = dayFromNow(day);
+    final name = '${dayName(d)}, ${d.day} ${monthName(d)}';
+    return day == 0 ? 'Hari ini, $name' : name;
+  }
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (var i = 0; i < days; i++)
+        ChoiceTile(
+          label:
+              '${dayName(dayFromNow(i)).substring(0, 3)}\n'
+              '${dayFromNow(i).day}',
+          semanticLabel: longName(i),
+          selected: i == selected,
+          onTap: () => onSelected(i),
         ),
     ],
   );

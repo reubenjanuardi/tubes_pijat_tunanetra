@@ -3,9 +3,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tubes_pijat_tunanetra/api.dart';
+import 'package:tubes_pijat_tunanetra/customer.dart';
 import 'package:tubes_pijat_tunanetra/mitra.dart';
 import 'package:tubes_pijat_tunanetra/screens/accessibility_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/address_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/assistance_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/booking_confirm_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/booking_schedule_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/booking_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/customer_home_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/home_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/login_screen.dart';
@@ -14,6 +19,7 @@ import 'package:tubes_pijat_tunanetra/screens/order_list_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/order_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/register_choice_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/register_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/review_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/splash_screen.dart';
 import 'package:tubes_pijat_tunanetra/theme.dart';
 import 'package:tubes_pijat_tunanetra/widgets.dart';
@@ -30,6 +36,17 @@ const sizes = [
   Size(1440, 900),
 ];
 
+const statuses = [
+  'menunggu',
+  'diterima',
+  'perjalanan',
+  'selesai',
+  'ditolak',
+  'dibatalkan',
+];
+
+late Booking booking;
+
 final screens = <String, Widget Function()>{
   'splash': () => const SplashScreen(),
   'onboarding': () => const OnboardingScreen(),
@@ -39,11 +56,18 @@ final screens = <String, Widget Function()>{
   'login': () => const LoginScreen(),
   'beranda': () => const HomeScreen(),
   'beranda pelanggan': () => const CustomerHomeScreen(),
+  'pesanan pelanggan': () => const CustomerHomeScreen(initialTab: 1),
+  'riwayat': () => const CustomerHomeScreen(initialTab: 2),
+  'profil pelanggan': () => const CustomerHomeScreen(initialTab: 3),
+  'alamat': () => const AddressScreen(),
+  'pilih jadwal': () => const BookingScheduleScreen(draft: BookingDraft()),
+  'konfirmasi': () => const BookingConfirmScreen(draft: BookingDraft()),
+  for (final (i, status) in statuses.indexed)
+    'pantau $status': () => BookingScreen(id: i + 1),
+  'ulasan': () => ReviewScreen(booking: booking),
   'daftar pesanan': () => const OrderListScreen(),
-  'pesanan menunggu': () => const OrderScreen(id: 1),
-  'pesanan diterima': () => const OrderScreen(id: 2),
-  'pesanan ditolak': () => const OrderScreen(id: 3),
-  'pesanan selesai': () => const OrderScreen(id: 4),
+  for (final (i, status) in statuses.indexed)
+    'pesanan $status': () => OrderScreen(id: i + 1),
   'pesanan tidak ada': () => const OrderScreen(id: 99),
   'bantuan diminta': () {
     mitra = MitraStore()..toggleHelp();
@@ -90,11 +114,18 @@ Future<void> close(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
   setUpAll(loadAppFonts);
-  setUp(() {
+  setUp(() async {
     mitra = MitraStore();
     apiClient = FakeApi(
-      statuses: ['menunggu', 'diterima', 'ditolak', 'selesai'],
+      statuses: statuses,
+      address:
+          'Jl. Mengger Hilir No. 18, RT 04/RW 03, Sukapura. Pagar cokelat, '
+          'dekat musala.',
     ).client;
+    // Layar pemesanan dibuka dari beranda, jadi harganya sudah dimuat.
+    customer = CustomerStore();
+    await customer.refresh();
+    booking = customer.history.first;
   });
 
   for (final MapEntry(key: name, value: build) in screens.entries) {

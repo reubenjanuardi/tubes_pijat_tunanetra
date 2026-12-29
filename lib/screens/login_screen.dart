@@ -32,10 +32,14 @@ class _LoginScreenState extends State<LoginScreen> {
       _loading = true;
       _error = null;
     });
+    // Sesinya berganti walaupun halaman ini ditutup saat menunggu, jadi beranda
+    // tetap harus dibuka ulang.
+    final nav = Navigator.of(context);
     try {
       await signIn(email: _email.text, password: _password.text);
-      if (!mounted) return;
-      Navigator.of(context).pushNamedAndRemoveUntil('/home', (_) => false);
+      // Halaman ini bisa dibuka lewat alamat browser saat akun lain masih masuk.
+      clearAccountData();
+      nav.pushNamedAndRemoveUntil('/home', (_) => false);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

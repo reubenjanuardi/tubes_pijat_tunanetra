@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../mitra.dart';
+import '../tab_shell.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'income_tab.dart';
@@ -9,25 +10,20 @@ import 'schedule_tab.dart';
 
 /// Ruang kerja mitra setelah login: Beranda, Jadwal, Pendapatan dan Profil.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.initialTab = 0});
+  const HomeScreen({super.key, this.initialTab = 0, this.initialDay = 0});
 
   final int initialTab;
+
+  /// Hari yang dibuka di tab Jadwal, dihitung dari hari ini.
+  final int initialDay;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-const _tabs = [
-  ('Beranda', 'house'),
-  ('Jadwal', 'calendar_days'),
-  ('Pendapatan', 'wallet'),
-  ('Profil', 'user'),
-];
-
-const _contentWidth = 880.0;
-
 class _HomeScreenState extends State<HomeScreen> {
   late int _tab = widget.initialTab;
+  late int _day = widget.initialDay;
   String? _onlineError;
 
   @override
@@ -37,7 +33,14 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => mitra.refresh());
   }
 
-  void _goTo(int i) => setState(() => _tab = i);
+  void _goTo(int i) {
+    setState(() {
+      _tab = i;
+      _day = 0;
+    });
+    // Pelanggan bisa memesan atau membatalkan kapan saja.
+    if (i != 3) mitra.refresh();
+  }
 
   Future<void> _toggleOnline() async {
     setState(() => _onlineError = null);
@@ -49,90 +52,47 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: PlumStatusBar(
-      child: ListenableBuilder(
-        listenable: mitra,
-        builder: (context, _) {
-          final wide = isTwoPane(context);
-          final page = Expanded(
-            // Key per tab: tiap tab mulai dari atas, tidak mewarisi posisi gulir.
-            child: MediaQuery.removePadding(
-              context: context,
-              removeLeft: wide,
-              child: FocusTraversalGroup(
-                child: SingleChildScrollView(
-                  key: ValueKey(_tab),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ..._pageContent(wide),
-                      if (wide)
-                        SizedBox(height: MediaQuery.paddingOf(context).bottom),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-          final nav = _Nav(index: _tab, onTap: _goTo, vertical: wide);
-          return wide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [nav, page],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: mitra,
+    builder: (context, _) => TabShell(
+      tabs: const [
+        ('Beranda', 'house'),
+        ('Jadwal', 'calendar_days'),
+        ('Pendapatan', 'wallet'),
+        ('Profil', 'user'),
+      ],
+      index: _tab,
+      onTap: _goTo,
+      page: (wide) => switch (_tab) {
+        0 => TabPage(
+          title: 'Halo, ${firstName(session, fallback: 'Mitra')}',
+          subtitle: 'Ruang kerja terapis',
+          // Status sebenarnya belum diketahui sebelum datanya dimuat.
+          header: mitra.loaded
+              ? _OnlineToggle(online: mitra.online, onTap: _toggleOnline)
+              : null,
+          body: _data((_) => _beranda(wide)),
+        ),
+        1 => TabPage(
+          title: 'Jadwal',
+          body: _data((_) => ScheduleTab(initialDay: _day)),
+        ),
+        2 => TabPage(
+          title: 'Pendapatan',
+          subtitle: 'Total ${monthName(DateTime.now())}',
+          header: mitra.loaded
+              ? DisplayTitle(
+                  rupiah(totalIncome(mitra.doneSince(startOfMonth()))),
+                  size: 44,
+                  color: AppColors.kunyit,
                 )
-              : Column(children: [page, nav]);
-        },
-      ),
+              : null,
+          body: _data((_) => IncomeTab(wide: wide)),
+        ),
+        _ => TabPage(title: 'Profil', body: _profil()),
+      },
     ),
   );
-
-  List<Widget> _pageContent(bool wide) {
-    final maxWidth = wide ? _contentWidth : 560.0;
-    Widget content(Widget child) => ContentColumn(
-      maxWidth: maxWidth,
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      child: child,
-    );
-    switch (_tab) {
-      case 0:
-        return [
-          PlumHeader(
-            title: 'Halo, ${firstName(session, fallback: 'Mitra')}',
-            subtitle: 'Ruang kerja terapis',
-            maxWidth: maxWidth,
-            child: _OnlineToggle(online: mitra.online, onTap: _toggleOnline),
-          ),
-          content(_data((_) => _beranda(wide))),
-        ];
-      case 1:
-        return [
-          PlumHeader(title: 'Jadwal', maxWidth: maxWidth),
-          content(_data((_) => const ScheduleTab())),
-        ];
-      case 2:
-        return [
-          PlumHeader(
-            title: 'Pendapatan',
-            subtitle: 'Total ${monthName(DateTime.now())}',
-            maxWidth: maxWidth,
-            child: mitra.loaded
-                ? DisplayTitle(
-                    rupiah(totalIncome(mitra.doneSince(startOfMonth()))),
-                    size: 44,
-                    color: AppColors.kunyit,
-                  )
-                : null,
-          ),
-          content(_data((_) => IncomeTab(wide: wide))),
-        ];
-      default:
-        return [
-          PlumHeader(title: 'Profil', maxWidth: maxWidth),
-          content(_profil()),
-        ];
-    }
-  }
 
   Widget _data(WidgetBuilder child) => DataView(
     loaded: mitra.loaded,
@@ -142,16 +102,24 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _beranda(bool wide) {
-    final waiting = mitra.withStatus(OrderStatus.menunggu).length;
-    final accepted = mitra.withStatus(OrderStatus.diterima);
-    final next = accepted.firstOrNull;
+    final waiting = mitra
+        .withStatus(OrderStatus.menunggu)
+        .where((o) => !o.overdue)
+        .length;
+    final next = mitra.accepted.firstOrNull;
+    // Jangan sampai mitra berangkat ke pesanan yang sudah batal.
+    final cancelled = mitra
+        .withStatus(OrderStatus.dibatalkan)
+        .where((o) => !o.overdue);
     final jadwal = next == null
         ? const SoftPanel(
             title: 'Belum ada jadwal',
             note: 'Pesanan yang Anda terima akan muncul di sini.',
           )
         : BigFact(
-            label: 'Jadwal berikutnya',
+            label: next.overdue
+                ? 'Belum ditandai selesai'
+                : 'Jadwal berikutnya',
             value: clock(next.scheduledAt),
             title: next.title,
             note: '${next.customerName}, ${dayAndClock(next.scheduledAt)}',
@@ -170,6 +138,11 @@ class _HomeScreenState extends State<HomeScreen> {
       spacing: 24,
       children: [
         if (_onlineError != null) Notice(_onlineError!, error: true),
+        for (final o in cancelled)
+          Notice(
+            '${o.customerName} membatalkan ${o.title}, '
+            '${dayAndClock(o.scheduledAt)}.',
+          ),
         NarrowBox(
           child: AppButton(
             label: waiting == 0
@@ -290,127 +263,6 @@ class _OnlineToggle extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Navigasi: bar bawah di layar sempit, rel kiri di layar lebar. Tab aktif
-/// ditandai blok plum dan teks tebal.
-class _Nav extends StatelessWidget {
-  const _Nav({
-    required this.index,
-    required this.onTap,
-    required this.vertical,
-  });
-
-  final int index;
-  final ValueChanged<int> onTap;
-  final bool vertical;
-
-  @override
-  Widget build(BuildContext context) {
-    final line = BorderSide(color: AppColors.divider);
-    return FocusTraversalGroup(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          border: vertical ? Border(right: line) : Border(top: line),
-        ),
-        child: SafeArea(
-          right: !vertical,
-          child: vertical
-              ? SizedBox(
-                  width: 128,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      spacing: 8,
-                      children: [
-                        for (var i = 0; i < _tabs.length; i++)
-                          _item(context, i),
-                      ],
-                    ),
-                  ),
-                )
-              : Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: LayoutBuilder(
-                        builder: (context, box) {
-                          // Label terpanjang, "Pendapatan", selebar 72 pada
-                          // teks 100%. Bila tidak muat, jadi dua baris.
-                          final grid =
-                              MediaQuery.textScalerOf(context).scale(72) >
-                              (box.maxWidth - 12) / 4;
-                          if (!grid) return _row(context, 0, 4, false);
-                          return Column(
-                            spacing: 4,
-                            children: [
-                              _row(context, 0, 2, true),
-                              _row(context, 2, 4, true),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
-
-  Widget _row(BuildContext context, int from, int to, bool beside) => Row(
-    spacing: 4,
-    children: [
-      for (var i = from; i < to; i++)
-        Expanded(child: _item(context, i, beside: beside)),
-    ],
-  );
-
-  /// [beside]: ikon di samping label, untuk susunan dua baris.
-  Widget _item(BuildContext context, int i, {bool beside = false}) {
-    final (label, icon) = _tabs[i];
-    final active = i == index;
-    final color = active ? AppColors.onPlum : AppColors.inkMuted;
-    return Tappable(
-      semanticLabel: label,
-      selected: active,
-      color: active ? AppColors.plum : AppColors.surface,
-      focusColor: active ? AppColors.focusOnPlum : AppColors.ink,
-      radius: AppRadius.input,
-      onTap: () => onTap(i),
-      child: Container(
-        constraints: BoxConstraints(minHeight: beside ? 52 : 60),
-        width: double.infinity,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Flex(
-            direction: beside ? Axis.horizontal : Axis.vertical,
-            mainAxisSize: MainAxisSize.min,
-            spacing: beside ? 8 : 4,
-            children: [
-              AppIcon(icon, 24, color),
-              Text(
-                label,
-                textScaler: MediaQuery.textScalerOf(context)
-                    .clamp(maxScaleFactor: vertical ? 1.3 : 1.5),
-                style: appText(
-                  13,
-                  weight: active ? FontWeight.w700 : FontWeight.w500,
-                  color: color,
-                  height: 1.3,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

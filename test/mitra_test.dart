@@ -1,56 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 import 'package:tubes_pijat_tunanetra/api.dart';
-import 'package:tubes_pijat_tunanetra/main.dart';
 import 'package:tubes_pijat_tunanetra/mitra.dart';
-import 'package:tubes_pijat_tunanetra/screens/splash_screen.dart';
 import 'package:tubes_pijat_tunanetra/settings.dart';
 import 'package:tubes_pijat_tunanetra/theme.dart';
 import 'package:tubes_pijat_tunanetra/widgets.dart';
 
 import 'fake_api.dart';
 import 'fonts.dart';
-
-/// Buka aplikasi sebagai mitra yang sudah masuk.
-Future<FakeApi> openHome(
-  WidgetTester tester,
-  Size size,
-  double scale, {
-  bool down = false,
-}) async {
-  final api = FakeApi()..down = down;
-  apiClient = api.client;
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  tester.platformDispatcher.textScaleFactorTestValue = scale;
-  addTearDown(tester.view.reset);
-  addTearDown(tester.platformDispatcher.clearAllTestValues);
-  addTearDown(() => session = null);
-  mitra = MitraStore();
-  settings.reset();
-  session = const Session(
-    accessToken: 't',
-    email: 'helmi@example.com',
-    fullName: 'Helmi Afriza',
-    role: Role.mitra,
-  );
-  await tester.pumpWidget(PijatTunanetraApp(key: UniqueKey()));
-  await tester.pump(SplashScreen.duration);
-  await tester.pumpAndSettle();
-  tester
-      .state<NavigatorState>(find.byType(Navigator))
-      .pushNamedAndRemoveUntil('/home', (_) => false);
-  await tester.pumpAndSettle();
-  return api;
-}
-
-Future<void> tapText(WidgetTester tester, String text) async {
-  await tester.ensureVisible(find.text(text).last);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(text).last);
-  await tester.pumpAndSettle();
-}
+import 'open_app.dart';
 
 void main() {
   setUpAll(loadAppFonts);
@@ -97,7 +59,8 @@ void main() {
           null,
         ),
       );
-      final api = await openHome(tester, size, scale);
+      final api = FakeApi();
+      await openHome(tester, Role.mitra, api, size: size, scale: scale);
       expect(find.text('Belum ada jadwal'), findsOneWidget);
 
       // Daftar, lalu detail. Alamat hanya ada di detail.
@@ -130,8 +93,14 @@ void main() {
         '${dayName(dayFromNow(0)).substring(0, 3)}\n${dayFromNow(0).day}',
       );
 
-      // Selesaikan, lalu pendapatan bertambah.
+      // Berangkat, selesaikan, lalu pendapatan bertambah.
       await tapText(tester, 'Refleksi, 60 menit');
+      expect(find.text('Tandai selesai'), findsNothing);
+      // Yang harus ditagih, termasuk biaya layanan.
+      expect(find.text('Rp90.000'), findsOneWidget);
+      expect(find.text('Tunai ke Anda'), findsOneWidget);
+      await tapText(tester, 'Berangkat sekarang');
+      expect(api.orders.first['status'], 'perjalanan');
       await tapText(tester, 'Tandai selesai');
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Pesanan selesai'), findsOneWidget);
@@ -140,14 +109,15 @@ void main() {
       await tapText(tester, 'Pendapatan');
       expect(find.text('1 pesanan selesai'), findsOneWidget);
       expect(find.text('Rp56.000'), findsWidgets);
-      expect(find.text('Rp24.000'), findsOneWidget);
+      expect(find.text('Rp34.000'), findsOneWidget);
       await tapText(tester, 'Mingguan');
       expect(find.text('7 hari terakhir'), findsOneWidget);
     });
   }
 
   testWidgets('tolak lalu hapus pesanan, dengan konfirmasi', (tester) async {
-    final api = await openHome(tester, const Size(360, 800), 1);
+    final api = FakeApi();
+    await openHome(tester, Role.mitra, api);
     await tapText(tester, 'Cek pesanan masuk, 1 baru');
     await tapText(tester, 'Refleksi, 60 menit');
     await tapText(tester, 'Tolak pesanan');
@@ -165,10 +135,13 @@ void main() {
   testWidgets('server mati: pesan terlihat dan bisa dicoba lagi', (
     tester,
   ) async {
-    final api = await openHome(tester, const Size(360, 800), 1, down: true);
+    final api = FakeApi()..down = true;
+    await openHome(tester, Role.mitra, api);
     const message = 'Server sedang bermasalah. Coba lagi nanti.';
     expect(find.text(message), findsOneWidget);
     expect(find.text('Belum ada jadwal'), findsNothing);
+    // Status sebenarnya belum diketahui.
+    expect(find.text('Online'), findsNothing);
 
     api.down = false;
     await tapText(tester, 'Coba lagi');
@@ -184,8 +157,182 @@ void main() {
     expect(find.text('Terima pesanan'), findsOneWidget);
   });
 
+  testWidgets('lihat jadwal membuka hari pesanannya, sampai 7 hari lagi', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    api.orders.single['scheduled_at'] = dayFromNow(7)
+        .add(const Duration(hours: 9))
+        .toUtc()
+        .toIso8601String();
+    await openHome(tester, Role.mitra, api);
+    await tapText(tester, 'Cek pesanan masuk, 1 baru');
+    await tapText(tester, 'Refleksi, 60 menit');
+    await tapText(tester, 'Terima pesanan');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Berangkat sekarang'), findsNothing);
+    await tapText(tester, 'Lihat jadwal');
+    expect(find.text(DayPicker.longName(7)), findsOneWidget);
+    expect(find.text('Refleksi, 60 menit'), findsOneWidget);
+  });
+
+  testWidgets('pesanan yang dibatalkan pelanggan diberitahukan', (
+    tester,
+  ) async {
+    final api = FakeApi(statuses: ['dibatalkan']);
+    await openHome(tester, Role.mitra, api);
+    expect(
+      find.textContaining('Sultan membatalkan Refleksi, 60 menit'),
+      findsOneWidget,
+    );
+    await tapText(tester, 'Cek pesanan masuk');
+    expect(find.text('Dibatalkan pelanggan'), findsOneWidget);
+    await tapText(tester, 'Refleksi, 60 menit');
+    await tapText(tester, 'Hapus pesanan');
+    await tapText(tester, 'Ya, hapus');
+    expect(api.orders, isEmpty);
+  });
+
+  testWidgets('pembatalan terlihat tanpa keluar dari aplikasi', (tester) async {
+    final api = FakeApi(statuses: ['diterima']);
+    await openHome(tester, Role.mitra, api);
+    api.orders.single['status'] = 'dibatalkan';
+    await tapText(tester, 'Jadwal');
+    expect(find.text('Belum ada jadwal'), findsOneWidget);
+    await tapText(tester, 'Beranda');
+    expect(find.textContaining('Sultan membatalkan'), findsOneWidget);
+
+    // Juga saat detailnya sedang terbuka.
+    api.orders.single['status'] = 'diterima';
+    await tapText(tester, 'Jadwal');
+    await tapText(tester, 'Refleksi, 60 menit');
+    expect(find.text('Rp56.000'), findsOneWidget);
+    api.orders.single['status'] = 'dibatalkan';
+    await tester.pump(orderPollInterval);
+    await tester.pumpAndSettle();
+    expect(find.text('Pelanggan membatalkan pesanan ini.'), findsOneWidget);
+    // Tidak ada yang dibayar.
+    expect(find.text('Rp56.000'), findsNothing);
+    expect(find.text('Tunai ke Anda'), findsNothing);
+  });
+
+  testWidgets('tombol yang pasti ditolak server tidak ditampilkan', (
+    tester,
+  ) async {
+    String at(Duration fromNow) =>
+        DateTime.now().add(fromNow).toUtc().toIso8601String();
+    final api = FakeApi(statuses: ['menunggu', 'perjalanan']);
+    api.orders[0]['scheduled_at'] = at(const Duration(hours: -2));
+    api.orders[1]['scheduled_at'] = at(const Duration(hours: 2));
+    api.orders[1]['service'] = 'olahraga';
+    await openHome(tester, Role.mitra, api);
+    // Yang sudah lewat tidak dihitung sebagai pesanan baru.
+    await tapText(tester, 'Cek pesanan masuk');
+    await tapText(tester, 'Refleksi, 60 menit');
+    expect(find.text('Terima pesanan'), findsNothing);
+    expect(find.text('Tolak pesanan'), findsOneWidget);
+    expect(find.textContaining('sudah lewat'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+    // Kunjungannya bisa jatuh di besok bila test berjalan larut malam.
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .pushNamed('/mitra/pesanan/detail', arguments: 2);
+    await tester.pumpAndSettle();
+    expect(find.text('Tandai selesai'), findsNothing);
+    expect(find.textContaining('Tombol selesai muncul'), findsOneWidget);
+  });
+
+  test(
+    'jawaban server yang terlambat tidak menimpa perubahan terbaru',
+    () async {
+      final api = FakeApi();
+      apiClient = api.client;
+      final store = MitraStore();
+      await store.refresh();
+      Completer<void>? slow;
+      apiClient = MockClient((req) async {
+        final response = await api.handle(req);
+        if (req.method == 'GET') await slow?.future;
+        return response;
+      });
+
+      slow = Completer();
+      var refresh = store.refresh();
+      var reload = store.reload(1);
+      await store.toggleOnline();
+      await store.changeStatus(
+        store.withStatus(OrderStatus.menunggu).single,
+        OrderStatus.diterima,
+      );
+      slow.complete();
+      await Future.wait([refresh, reload]);
+      expect(store.online, isFalse);
+      expect(store.withStatus(OrderStatus.diterima), hasLength(1));
+
+      // Membuka detail selama memuat tidak membuang pesanan yang baru masuk.
+      slow = Completer();
+      api.orders.add({...api.orders.first, 'id': 2, 'status': 'menunggu'});
+      refresh = store.refresh();
+      reload = store.reload(1);
+      slow.complete();
+      await Future.wait([reload, refresh]);
+      expect(store.withStatus(OrderStatus.menunggu), hasLength(1));
+    },
+  );
+
+  testWidgets('fokus tidak pindah ke tombol yang baru muncul', (tester) async {
+    final api = FakeApi(statuses: ['perjalanan']);
+    api.orders.single['scheduled_at'] = DateTime.now()
+        .add(const Duration(hours: 1))
+        .toUtc()
+        .toIso8601String();
+    await openHome(tester, Role.mitra, api);
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .pushNamed('/mitra/pesanan/detail', arguments: 1);
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(find.text('Lihat jadwal'))).requestFocus();
+    await tester.pump();
+    api.orders.single['scheduled_at'] = DateTime.now()
+        .toUtc()
+        .toIso8601String();
+    await tester.pump(orderPollInterval);
+    await tester.pumpAndSettle();
+    expect(find.text('Tandai selesai'), findsOneWidget);
+    expect(
+      Focus.of(tester.element(find.text('Lihat jadwal'))).hasPrimaryFocus,
+      isTrue,
+    );
+  });
+
+  testWidgets('hapus selesai saat layar bantuan terbuka', (tester) async {
+    final api = FakeApi(statuses: ['ditolak']);
+    await openHome(tester, Role.mitra, api);
+    await tapText(tester, 'Cek pesanan masuk');
+    await tapText(tester, 'Refleksi, 60 menit');
+    await tapText(tester, 'Hapus pesanan');
+    api.hold = Completer();
+    await tester.ensureVisible(find.text('Bantuan pendamping'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ya, hapus'));
+    await tester.pump();
+    await tester.tap(find.text('Bantuan pendamping'));
+    await tester.pump(const Duration(seconds: 1));
+    api.hold!.complete();
+    api.hold = null;
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Pesanan masuk'), findsOneWidget);
+    expect(find.text('Refleksi, 60 menit'), findsNothing);
+  });
+
   testWidgets('status online disimpan ke server', (tester) async {
-    final api = await openHome(tester, const Size(360, 800), 1);
+    final api = FakeApi();
+    await openHome(tester, Role.mitra, api);
     await tapText(tester, 'Online');
     expect(api.online, isFalse);
     expect(find.text('Offline'), findsOneWidget);
@@ -199,7 +346,7 @@ void main() {
   });
 
   testWidgets('bantuan bisa diminta dan dibatalkan', (tester) async {
-    await openHome(tester, const Size(360, 800), 1);
+    await openHome(tester, Role.mitra, FakeApi());
     await tapText(tester, 'Bantuan pendamping');
     await tapText(tester, 'Hubungi pendamping');
     expect(find.text('Stevy R. J.'), findsOneWidget);
@@ -210,7 +357,7 @@ void main() {
   testWidgets('pengaturan berlaku di semua layar dan hilang saat keluar', (
     tester,
   ) async {
-    await openHome(tester, const Size(360, 800), 1);
+    await openHome(tester, Role.mitra, FakeApi());
     await tapText(tester, 'Pengaturan aksesibilitas');
     final before = tester.getSize(find.text('Getaran')).height;
 

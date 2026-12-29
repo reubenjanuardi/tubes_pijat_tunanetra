@@ -21,7 +21,7 @@ class _IncomeTabState extends State<IncomeTab> {
     final items = mitra.doneSince(dayFromNow(_weekly ? -6 : 0));
     final month = mitra.doneSince(startOfMonth());
     final own = totalIncome(month);
-    final paid = month.fold(0, (sum, o) => sum + o.price);
+    final paid = month.fold(0, (sum, o) => sum + o.total);
 
     final period = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

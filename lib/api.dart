@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'customer.dart';
 import 'mitra.dart';
 
 const _baseUrlOverride = String.fromEnvironment('API_BASE_URL');
@@ -24,6 +25,15 @@ http.Client apiClient = http.Client();
 
 /// Peran akun. Namanya sama dengan nilai `role` di API.
 enum Role { pelanggan, mitra }
+
+/// Jenis kelamin terapis. Namanya sama dengan nilai `gender` di API.
+enum Gender {
+  pria('Pria'),
+  wanita('Wanita');
+
+  const Gender(this.label);
+  final String label;
+}
 
 class ApiException implements Exception {
   const ApiException(this.message);
@@ -64,13 +74,20 @@ class Session {
 // flutter_secure_storage saat butuh tetap login.
 Session? session;
 
-/// POST /auth/register. Lempar [ApiException] bila gagal.
+/// Dipanggil saat server menolak token, misalnya karena sudah kedaluwarsa.
+/// Diisi oleh aplikasi untuk kembali ke halaman masuk.
+void Function(String message)? onSessionExpired;
+
+/// POST /auth/register. [gender] wajib untuk mitra. Lempar [ApiException] bila
+/// gagal.
 Future<void> signUp({
   required Role role,
   required String email,
   required String fullName,
   required String password,
+  Gender? gender,
 }) => _send('POST', '/auth/register', {
+  'gender': ?gender?.name,
   'email': email.trim(),
   'full_name': fullName.trim(),
   'password': password,
@@ -127,6 +144,78 @@ Future<void> updateOnline(bool online) =>
 
 Order _order(Object? json) => Order.fromJson(json as Map<String, dynamic>);
 
+/// GET /pelanggan/layanan.
+Future<Catalog> fetchCatalog() async => _parse(
+  await _send('GET', '/pelanggan/layanan'),
+  (json) => Catalog.fromJson(json as Map<String, dynamic>),
+);
+
+/// GET /pelanggan/alamat. null: belum pernah diisi.
+Future<String?> fetchAddress() async => _parse(
+  await _send('GET', '/pelanggan/alamat'),
+  (json) => (json as Map)['address'] as String?,
+);
+
+/// PUT /pelanggan/alamat.
+Future<void> updateAddress(String address) =>
+    _send('PUT', '/pelanggan/alamat', {'address': address});
+
+/// GET /pelanggan/pesanan. Semua pesanan pelanggan yang sedang masuk.
+Future<List<Booking>> fetchBookings() async => _parse(
+  await _send('GET', '/pelanggan/pesanan'),
+  (json) => [for (final b in json as List) _booking(b)],
+);
+
+/// GET /pelanggan/pesanan/{id}. Detail, termasuk nilai ulasan terapisnya.
+Future<Booking> fetchBooking(int id) async =>
+    _parse(await _send('GET', '/pelanggan/pesanan/$id'), _booking);
+
+/// POST /pelanggan/pesanan. Server yang memilih terapisnya.
+Future<Booking> createBooking(
+  BookingDraft draft, {
+  required String address,
+  required PaymentMethod payment,
+}) async => _parse(
+  await _send('POST', '/pelanggan/pesanan', {
+    'service': draft.service.name,
+    'duration_minutes': draft.minutes,
+    'address': address,
+    'payment_method': payment.name,
+    'therapist_gender': ?draft.gender?.name,
+    'scheduled_at': ?draft.scheduledAt?.toUtc().toIso8601String(),
+  }),
+  _booking,
+);
+
+/// PATCH /pelanggan/pesanan/{id}. Bisa selama terapis belum berangkat.
+Future<Booking> cancelBooking(int id) async => _parse(
+  await _send('PATCH', '/pelanggan/pesanan/$id', {
+    'status': OrderStatus.dibatalkan.name,
+  }),
+  _booking,
+);
+
+/// POST /pelanggan/pesanan/{id}/ulasan.
+/// Jarak antar pengecekan status di detail pesanan yang sedang dibuka.
+const orderPollInterval = Duration(seconds: 15);
+
+Future<Booking> sendReview(
+  int id, {
+  required int rating,
+  required Iterable<ReviewTag> tags,
+  required String comment,
+}) async => _parse(
+  await _send('POST', '/pelanggan/pesanan/$id/ulasan', {
+    'rating': rating,
+    'tags': [for (final t in tags) t.value],
+    'comment': comment.trim(),
+  }),
+  _booking,
+);
+
+Booking _booking(Object? json) =>
+    Booking.fromJson(json as Map<String, dynamic>);
+
 T _parse<T>(String body, T Function(Object? json) convert) {
   try {
     return convert(jsonDecode(body));
@@ -161,7 +250,13 @@ Future<String> _send(
   }
   final text = utf8.decode(res.bodyBytes, allowMalformed: true);
   if (res.statusCode >= 200 && res.statusCode < 300) return text;
-  throw ApiException(_errorMessage(res.statusCode, text));
+  final message = _errorMessage(res.statusCode, text);
+  // Hanya bila sesinya masih yang tadi: jawaban telat dari akun yang sudah
+  // keluar tidak boleh mengeluarkan akun berikutnya.
+  if (res.statusCode == 401 && token != null && token == session?.accessToken) {
+    onSessionExpired?.call(message);
+  }
+  throw ApiException(message);
 }
 
 /// API mengirim `{"detail": "..."}` berisi pesan siap tampil, kecuali 422 yang
@@ -174,6 +269,8 @@ String _errorMessage(int statusCode, String body) {
       [_, 'email'] => 'Email tidak valid. Periksa kembali email Anda.',
       [_, 'full_name'] => 'Nama lengkap maksimal 100 karakter.',
       [_, 'password'] => 'Password harus 6 sampai 128 karakter.',
+      [_, 'address'] => 'Alamat harus diisi, maksimal 200 karakter.',
+      [_, 'scheduled_at'] => 'Jam itu sudah lewat. Pilih jadwal lain.',
       _ => 'Data tidak valid. Periksa kembali isian Anda.',
     };
   } catch (_) {}

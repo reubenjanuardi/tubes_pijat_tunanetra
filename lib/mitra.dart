@@ -4,16 +4,41 @@ import 'package:flutter/foundation.dart';
 
 import 'api.dart';
 
+/// Cara bayar. Namanya sama dengan nilai `payment_method` di API.
+enum PaymentMethod {
+  tunai('Tunai', 'Bayar ke terapis setelah sesi'),
+  ewallet('E-wallet', 'GoPay, OVO, DANA'),
+  transfer('Transfer bank', 'BCA, BNI, Mandiri');
+
+  const PaymentMethod(this.label, this.note);
+  final String label;
+  final String note;
+}
+
+/// Hari yang tampil di tab Jadwal: hari ini sampai 7 hari lagi, sejauh yang bisa
+/// dipesan. Batasnya `MAX_DAYS_AHEAD` di `backend/app/pesanan/schemas.py`.
+const scheduleDays = 8;
+
 /// Status pesanan. Namanya sama dengan nilai `status` di API.
-enum OrderStatus { menunggu, diterima, ditolak, selesai }
+enum OrderStatus {
+  menunggu,
+  diterima,
+  perjalanan,
+  selesai,
+  ditolak,
+  dibatalkan,
+}
 
 /// Jenis layanan. Namanya sama dengan nilai `service` di API.
 enum MassageService {
-  refleksi('Refleksi'),
-  tradisional('Pijat tradisional');
+  tradisional('Pijat tradisional', 'Pulihkan tubuh, lepas pegal.'),
+  refleksi('Refleksi', 'Rileks dari telapak kaki.'),
+  relaksasi('Relaksasi', 'Sentuhan lembut menenangkan.'),
+  olahraga('Pijat olahraga', 'Rawat otot setelah aktivitas.');
 
-  const MassageService(this.label);
+  const MassageService(this.label, this.description);
   final String label;
+  final String description;
 }
 
 /// Satu pesanan dari API.
@@ -24,7 +49,8 @@ class Order {
     required this.service,
     required this.minutes,
     required this.scheduledAt,
-    required this.price,
+    required this.total,
+    required this.payment,
     required this.income,
     required this.status,
     this.completedAt,
@@ -37,7 +63,8 @@ class Order {
     service: MassageService.values.byName(json['service'] as String),
     minutes: json['duration_minutes'] as int,
     scheduledAt: DateTime.parse(json['scheduled_at'] as String).toLocal(),
-    price: json['price'] as int,
+    total: json['total'] as int,
+    payment: PaymentMethod.values.byName(json['payment_method'] as String),
     income: json['mitra_income'] as int,
     status: OrderStatus.values.byName(json['status'] as String),
     completedAt: switch (json['completed_at']) {
@@ -55,8 +82,9 @@ class Order {
   /// Waktu lokal HP.
   final DateTime scheduledAt;
 
-  /// Harga yang dibayar pelanggan. [income] adalah bagian mitra.
-  final int price;
+  /// Yang dibayar pelanggan. [income] adalah bagian mitra.
+  final int total;
+  final PaymentMethod payment;
   final int income;
   final OrderStatus status;
 
@@ -68,10 +96,37 @@ class Order {
 
   /// "Refleksi, 60 menit"
   String get title => '${service.label}, $minutes menit';
+
+  /// Server menolak berangkat lebih awal dari ini.
+  bool get canDepart =>
+      DateTime.now().isAfter(scheduledAt.subtract(const Duration(hours: 3)));
+
+  /// Server menolak selesai sebelum jadwalnya mulai.
+  bool get canFinish => !DateTime.now().isBefore(scheduledAt);
+
+  /// Waktunya sudah habis.
+  bool get overdue =>
+      scheduledAt.add(Duration(minutes: minutes)).isBefore(DateTime.now());
+}
+
+/// Menandai jawaban server yang basi: yang diminta sebelum aksi pengguna selesai
+/// tidak boleh menimpa hasil aksi itu.
+mixin UserChanges {
+  /// Naik saat aksi mulai dan saat selesai.
+  int changes = 0;
+
+  Future<T> change<T>(Future<T> action) async {
+    changes++;
+    try {
+      return await action;
+    } finally {
+      changes++;
+    }
+  }
 }
 
 /// Data kerja mitra yang sedang login, diambil dari API.
-class MitraStore extends ChangeNotifier {
+class MitraStore extends ChangeNotifier with UserChanges {
   bool loading = false;
 
   /// Pesan bila data gagal dimuat.
@@ -92,13 +147,21 @@ class MitraStore extends ChangeNotifier {
       if (o.status == status) o,
   ];
 
-  /// Pesanan diterima pada satu hari. Kunci 0 berarti hari ini, dan ikut memuat
+  /// Pesanan yang harus dikerjakan, urut jadwal paling awal.
+  List<Order> get accepted => [
+    for (final o in _orders ?? const <Order>[])
+      if (o.status == OrderStatus.diterima ||
+          o.status == OrderStatus.perjalanan)
+        o,
+  ];
+
+  /// Pesanan di [accepted] pada satu hari. Kunci 0 berarti hari ini, dan ikut memuat
   /// pesanan lama yang belum diselesaikan supaya tidak hilang.
   List<Order> scheduleOn(int day) {
     final start = dayFromNow(day);
     final end = dayFromNow(day + 1);
     return [
-      for (final o in withStatus(OrderStatus.diterima))
+      for (final o in accepted)
         if (o.scheduledAt.isBefore(end) &&
             (day == 0 || !o.scheduledAt.isBefore(start)))
           o,
@@ -117,40 +180,50 @@ class MitraStore extends ChangeNotifier {
     loading = true;
     error = null;
     notifyListeners();
+    final before = changes;
     try {
       final (orders, isOnline) = await (fetchOrders(), fetchOnline()).wait;
-      _orders = orders;
-      online = isOnline;
+      if (before == changes) {
+        _orders = orders;
+        online = isOnline;
+      }
     } on ParallelWaitError<Object?, (AsyncError?, AsyncError?)> catch (e) {
       error = '${(e.errors.$1 ?? e.errors.$2)!.error}';
     } finally {
       loading = false;
       notifyListeners();
     }
+    if (before != changes) await refresh();
   }
 
   /// Lempar [ApiException] bila gagal.
   Future<void> toggleOnline() async {
     final next = !online;
-    await updateOnline(next);
+    await change(updateOnline(next));
     online = next;
     notifyListeners();
   }
 
   /// Lempar [ApiException] bila gagal.
-  Future<Order> changeStatus(Order order, OrderStatus status) async {
-    final updated = await updateOrder(order.id, status);
-    _orders = [
-      for (final o in _orders ?? const <Order>[])
-        o.id == order.id ? updated : o,
-    ];
+  Future<Order> changeStatus(Order order, OrderStatus status) async =>
+      _put(await change(updateOrder(order.id, status)));
+
+  /// Ambil ulang satu pesanan. Lempar [ApiException] bila gagal.
+  Future<Order> reload(int id) async {
+    final before = changes;
+    final order = await fetchOrder(id);
+    return before == changes ? _put(order) : order;
+  }
+
+  Order _put(Order updated) {
+    _orders = _orders?.map((o) => o.id == updated.id ? updated : o).toList();
     notifyListeners();
     return updated;
   }
 
   /// Lempar [ApiException] bila gagal.
   Future<void> remove(Order order) async {
-    await deleteOrder(order.id);
+    await change(deleteOrder(order.id));
     _orders = _orders?.where((o) => o.id != order.id).toList();
     notifyListeners();
   }
@@ -200,6 +273,17 @@ String monthName(DateTime d) => _months[d.month - 1];
 DateTime dayFromNow(int offset) {
   final now = DateTime.now();
   return DateTime(now.year, now.month, now.day + offset);
+}
+
+/// Berapa hari [d] dari hari ini. Negatif bila sudah lewat.
+int daysFromToday(DateTime d) {
+  final now = DateTime.now();
+  // UTC supaya selisihnya selalu kelipatan 24 jam.
+  return DateTime.utc(
+    d.year,
+    d.month,
+    d.day,
+  ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
 }
 
 DateTime startOfMonth() {

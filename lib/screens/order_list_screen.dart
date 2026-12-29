@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../mitra.dart';
 import '../widgets.dart';
 
-/// Daftar pesanan yang menunggu jawaban, dan yang sudah ditolak.
+/// Daftar pesanan yang menunggu jawaban, dibatalkan pelanggan, dan ditolak.
 class OrderListScreen extends StatefulWidget {
   const OrderListScreen({super.key});
 
@@ -43,7 +43,6 @@ class _OrderListScreenState extends State<OrderListScreen> {
 
   Widget _lists() {
     final waiting = mitra.withStatus(OrderStatus.menunggu);
-    final rejected = mitra.withStatus(OrderStatus.ditolak);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -54,11 +53,15 @@ class _OrderListScreenState extends State<OrderListScreen> {
             note: 'Pesanan yang menunggu jawaban Anda akan muncul di sini.',
           ),
         for (final o in waiting) OrderTile(o),
-        if (rejected.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          const SectionTitle('Sudah ditolak'),
-          for (final o in rejected) OrderTile(o),
-        ],
+        for (final (title, orders) in [
+          ('Dibatalkan pelanggan', mitra.withStatus(OrderStatus.dibatalkan)),
+          ('Sudah ditolak', mitra.withStatus(OrderStatus.ditolak)),
+        ])
+          if (orders.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            SectionTitle(title),
+            for (final o in orders) OrderTile(o),
+          ],
       ],
     );
   }
