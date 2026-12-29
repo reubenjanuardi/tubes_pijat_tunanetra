@@ -1,0 +1,7 @@
+fastapi[standard]>=0.115,<1
+sqlalchemy>=2.0,<3
+pymysql[rsa]>=1.1
+pydantic-settings>=2.6,<3
+pyjwt>=2.10,<3
+pwdlib[argon2]>=0.2.1,<1
+pytest>=8
