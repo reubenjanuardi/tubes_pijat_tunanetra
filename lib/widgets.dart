@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'api.dart';
 import 'customer.dart';
 import 'mitra.dart';
+import 'phone.dart';
 import 'settings.dart';
 import 'theme.dart';
 
@@ -433,9 +434,6 @@ enum AppButtonStyle {
 
   /// Aksi utama di atas plum.
   accent,
-
-  /// Aksi kedua di atas plum.
-  quiet,
 }
 
 class AppButton extends StatelessWidget {
@@ -478,13 +476,6 @@ class AppButton extends StatelessWidget {
         AppColors.onKunyit,
         Colors.white,
         null,
-      ),
-      AppButtonStyle.quiet => (
-        AppColors.header,
-        AppColors.headerDark,
-        Colors.white,
-        AppColors.kunyit,
-        AppColors.plum300,
       ),
     };
     return SizedBox(
@@ -830,12 +821,7 @@ class PressureRings extends StatelessWidget {
 }
 
 class PressureRingsPainter extends CustomPainter {
-  const PressureRingsPainter({
-    this.progress = 1,
-    this.center,
-    this.radius,
-    this.bleed = false,
-  });
+  const PressureRingsPainter({this.progress = 1, this.bleed = false});
 
   static const color = AppColors.kunyit;
 
@@ -845,24 +831,16 @@ class PressureRingsPainter extends CustomPainter {
   /// Besar dan terpotong tepi kanan bawah, tanpa menyentuh tepi atas.
   final bool bleed;
 
-  /// Default: tengah kanvas, sampai tepi terdekat.
-  final Offset? center;
-  final double? radius;
-
   static const _rings = 4;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c =
-        center ??
-        (bleed
-            ? Offset(size.width * 0.68, size.height * 0.6)
-            : size.center(Offset.zero));
-    final max =
-        radius ??
-        (bleed
-            ? math.min(size.height * 0.6, size.width * 0.68)
-            : size.shortestSide / 2);
+    final c = bleed
+        ? Offset(size.width * 0.68, size.height * 0.6)
+        : size.center(Offset.zero);
+    final max = bleed
+        ? math.min(size.height * 0.6, size.width * 0.68)
+        : size.shortestSide / 2;
     canvas.drawCircle(c, max * 0.16, Paint()..color = color);
     for (var i = 1; i <= _rings; i++) {
       // Lingkaran muncul berurutan dari dalam ke luar.
@@ -883,10 +861,7 @@ class PressureRingsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PressureRingsPainter old) =>
-      old.progress != progress ||
-      old.center != center ||
-      old.bleed != bleed ||
-      old.radius != radius;
+      old.progress != progress || old.bleed != bleed;
 }
 
 /// Validasi form lalu pindahkan fokus ke isian pertama yang salah.
@@ -1117,7 +1092,8 @@ class ChoiceTile extends StatelessWidget {
   );
 }
 
-/// Jalan pintas ke bantuan pendamping, ada di semua halaman mitra.
+/// Jalan pintas ke kontak pendamping. Hanya di beranda, dan di pesanan yang harus
+/// didatangi.
 class HelpButton extends StatelessWidget {
   const HelpButton({super.key});
 
@@ -1282,6 +1258,34 @@ class OrderTile extends StatelessWidget {
           ),
         ],
       ),
+    ),
+  );
+}
+
+/// Isi kotak pendamping: nama, hubungan, nomor, lalu [action] di bawahnya.
+class CompanionInfo extends StatelessWidget {
+  const CompanionInfo(this.companion, {super.key, required this.action});
+
+  final Companion companion;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Text(companion.name, style: appText(20, weight: FontWeight.w700)),
+        Text(companion.relation, style: appText(17, color: AppColors.inkMuted)),
+        Text(
+          phoneGroups(companion.phone),
+          semanticsLabel: spokenPhone(companion.phone),
+          style: appText(18, weight: FontWeight.w600),
+        ),
+        action,
+      ],
     ),
   );
 }

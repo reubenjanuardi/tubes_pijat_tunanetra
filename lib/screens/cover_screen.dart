@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -7,31 +5,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
-
-  static const duration = Duration(seconds: 2);
-
-  @override
-  State<SplashScreen> createState() => _SplashScreenState();
-}
-
-class _SplashScreenState extends State<SplashScreen> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(SplashScreen.duration, () {
-      if (mounted) Navigator.of(context).pushReplacementNamed('/onboarding');
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
+/// Halaman pertama aplikasi. Lanjutkan membuka halaman masuk.
+class CoverScreen extends StatelessWidget {
+  const CoverScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -54,9 +30,10 @@ class _SplashScreenState extends State<SplashScreen> {
           style: appText(20, color: AppColors.plum100),
         ),
         const SizedBox(height: 32),
-        Text(
-          'Memuat aplikasi',
-          style: appText(16, weight: FontWeight.w600, color: Colors.white),
+        AppButton(
+          label: 'Lanjutkan',
+          style: AppButtonStyle.accent,
+          onPressed: () => Navigator.of(context).pushReplacementNamed('/login'),
         ),
       ],
     );
@@ -89,7 +66,7 @@ class _SplashScreenState extends State<SplashScreen> {
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.symmetric(vertical: 24),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -98,11 +75,14 @@ class _SplashScreenState extends State<SplashScreen> {
                                 constraints: const BoxConstraints(
                                   minHeight: 160,
                                 ),
-                                child: const _Press(),
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 24),
+                                  child: _Press(),
+                                ),
                               ),
                             ),
                             const SizedBox(height: 24),
-                            text,
+                            ContentColumn(child: text),
                           ],
                         ),
                       ),

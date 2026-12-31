@@ -11,16 +11,17 @@ import 'screens/assistance_screen.dart';
 import 'screens/booking_confirm_screen.dart';
 import 'screens/booking_schedule_screen.dart';
 import 'screens/booking_screen.dart';
+import 'screens/companion_list_screen.dart';
+import 'screens/companion_screen.dart';
+import 'screens/cover_screen.dart';
 import 'screens/customer_home_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/onboarding_screen.dart';
 import 'screens/order_list_screen.dart';
 import 'screens/order_screen.dart';
 import 'screens/register_choice_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/review_screen.dart';
-import 'screens/splash_screen.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -33,9 +34,9 @@ void main() {
   runApp(const PijatTunanetraApp());
 }
 
-/// Alur: splash -> onboarding -> pilih peran & register -> login -> beranda.
+/// Alur: cover, login, lalu beranda. Daftar akun dibuka dari login.
 /// Di atas beranda, pelanggan punya layar pemesanan dan ulasan. Mitra punya layar
-/// pesanan, bantuan dan aksesibilitas.
+/// pesanan, pendamping dan aksesibilitas.
 class PijatTunanetraApp extends StatefulWidget {
   const PijatTunanetraApp({super.key});
 
@@ -94,16 +95,15 @@ class _PijatTunanetraAppState extends State<PijatTunanetraApp> {
       locale: const Locale('id'),
       supportedLocales: const [Locale('id')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      // Sesi hanya di memori, jadi refresh browser di /home pun mulai dari splash.
+      // Sesi hanya di memori, jadi refresh browser di /home pun mulai dari cover.
       onGenerateInitialRoutes: (_) => [
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: '/'),
-          builder: (_) => const SplashScreen(),
+          builder: (_) => const CoverScreen(),
         ),
       ],
       routes: {
-        '/': (_) => const SplashScreen(),
-        '/onboarding': (_) => const OnboardingScreen(),
+        '/': (_) => const CoverScreen(),
         '/register': (_) => const RegisterChoiceScreen(),
         '/register/pelanggan': (_) =>
             const RegisterScreen(role: Role.pelanggan),
@@ -126,6 +126,11 @@ class _PijatTunanetraAppState extends State<PijatTunanetraApp> {
           (id) => OrderScreen(id: id),
         ),
         '/mitra/bantuan': (_) => const AssistanceScreen(),
+        '/mitra/pendamping': (_) => const CompanionListScreen(),
+        '/mitra/pendamping/baru': (_) => const CompanionScreen(),
+        '/mitra/pendamping/ubah': _withArgument<int>(
+          (id) => CompanionScreen(id: id),
+        ),
         '/mitra/aksesibilitas': (_) => const AccessibilityScreen(),
       },
     );

@@ -32,13 +32,6 @@ class RegisterChoiceScreen extends StatelessWidget {
           ),
         ],
       ),
-      actions: [
-        AppButton(
-          label: 'Sudah punya akun? Masuk',
-          style: AppButtonStyle.secondary,
-          onPressed: () => nav.pushReplacementNamed('/login'),
-        ),
-      ],
     );
   }
 }

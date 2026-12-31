@@ -21,7 +21,7 @@ Token ada di `lib/theme.dart`. Jangan menulis kode warna langsung di layar.
 | `error` | `#A3211C` | Kesalahan, selalu disertai ikon dan teks |
 
 - Terong dipilih karena hangat dan tidak mirip aplikasi layanan lain.
-- Kunyit hanya muncul di atas terong (kecuali motif di foto onboarding). Di latar terang kontrasnya kurang, dan
+- Kunyit hanya muncul di atas terong. Di latar terang kontrasnya kurang, dan
   aksen yang muncul di mana-mana berhenti menjadi aksen.
 - Tema bawaan terang. Mitra bisa menyalakan kontras tinggi: latar hitam, teks
   putih, tombol merah muda `#FFD1E6` dengan teks hitam. Nilainya ada di
@@ -32,9 +32,8 @@ Token ada di `lib/theme.dart`. Jangan menulis kode warna langsung di layar.
 ## Motif: titik tekan
 
 Lingkaran yang menebal ke tengah, seperti jempol menekan satu titik lalu
-tekanannya melemah ke luar (`PressureRings`). Di foto onboarding, motif berada
-tepat di tangan atau meja pijat, dan hilang bila titik itu terpotong. Motif tidak pernah lewat di belakang teks dan
-tidak dibacakan pembaca layar.
+tekanannya melemah ke luar (`PressureRings`). Motif tidak pernah lewat di
+belakang teks dan tidak dibacakan pembaca layar.
 
 ## Tipografi
 
@@ -71,6 +70,5 @@ ada bayangan. Kedalaman datang dari bidang warna.
 
 ## Gerak
 
-- Splash: motif menyebar satu kali, tanda aplikasi mulai.
-- Onboarding: geser antar halaman.
+- Cover: motif menyebar satu kali, tanda aplikasi mulai.
 - Selain itu diam.

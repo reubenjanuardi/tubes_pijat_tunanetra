@@ -109,6 +109,40 @@ class Order {
       scheduledAt.add(Duration(minutes: minutes)).isBefore(DateTime.now());
 }
 
+/// Orang yang bisa dihubungi mitra saat butuh bantuan.
+class Companion {
+  const Companion({
+    this.id,
+    required this.name,
+    required this.relation,
+    required this.phone,
+  });
+
+  factory Companion.fromJson(Map<String, dynamic> json) => Companion(
+    id: json['id'] as int,
+    name: json['name'] as String,
+    relation: json['relation'] as String,
+    phone: json['phone'] as String,
+  );
+
+  /// null: belum disimpan.
+  final int? id;
+  final String name;
+  final String relation;
+
+  /// Hanya angka, bisa diawali tanda tambah.
+  final String phone;
+
+  Map<String, Object> toJson() => {
+    'name': name,
+    'relation': relation,
+    'phone': phone,
+  };
+}
+
+/// Batas dari server.
+const maxCompanions = 5;
+
 /// Menandai jawaban server yang basi: yang diminta sebelum aksi pengguna selesai
 /// tidak boleh menimpa hasil aksi itu.
 mixin UserChanges {
@@ -136,8 +170,8 @@ class MitraStore extends ChangeNotifier with UserChanges {
   List<Order>? _orders;
   bool online = true;
 
-  // shortcut: hanya di HP. Sambungkan saat backend punya akun pendamping.
-  bool helpRequested = false;
+  /// Urut dari yang paling lama disimpan, sesuai urutan dari API.
+  List<Companion> companions = const [];
 
   bool get loaded => _orders != null;
 
@@ -182,13 +216,21 @@ class MitraStore extends ChangeNotifier with UserChanges {
     notifyListeners();
     final before = changes;
     try {
-      final (orders, isOnline) = await (fetchOrders(), fetchOnline()).wait;
+      final (orders, isOnline, contacts) = await (
+        fetchOrders(),
+        fetchOnline(),
+        fetchCompanions(),
+      ).wait;
       if (before == changes) {
         _orders = orders;
         online = isOnline;
+        companions = contacts;
       }
-    } on ParallelWaitError<Object?, (AsyncError?, AsyncError?)> catch (e) {
-      error = '${(e.errors.$1 ?? e.errors.$2)!.error}';
+    } on ParallelWaitError<
+      Object?,
+      (AsyncError?, AsyncError?, AsyncError?)
+    > catch (e) {
+      error = '${(e.errors.$1 ?? e.errors.$2 ?? e.errors.$3)!.error}';
     } finally {
       loading = false;
       notifyListeners();
@@ -228,8 +270,21 @@ class MitraStore extends ChangeNotifier with UserChanges {
     notifyListeners();
   }
 
-  void toggleHelp() {
-    helpRequested = !helpRequested;
+  /// Tambah atau ubah pendamping. Lempar [ApiException] bila gagal.
+  Future<void> saveCompanion(Companion companion) async {
+    if (companion.id == null) {
+      companions = [...companions, await change(createCompanion(companion))];
+    } else {
+      final saved = await change(updateCompanion(companion));
+      companions = [for (final c in companions) c.id == saved.id ? saved : c];
+    }
+    notifyListeners();
+  }
+
+  /// Lempar [ApiException] bila gagal.
+  Future<void> removeCompanion(Companion companion) async {
+    await change(deleteCompanion(companion.id!));
+    companions = companions.where((c) => c.id != companion.id).toList();
     notifyListeners();
   }
 }

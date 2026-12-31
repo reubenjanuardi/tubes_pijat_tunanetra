@@ -142,6 +142,35 @@ Future<bool> fetchOnline() async => _parse(
 Future<void> updateOnline(bool online) =>
     _send('PUT', '/mitra/status', {'is_online': online});
 
+/// GET /mitra/pendamping. Kontak milik mitra yang sedang masuk.
+Future<List<Companion>> fetchCompanions() async => _parse(
+  await _send('GET', '/mitra/pendamping'),
+  (json) => [for (final c in json as List) _companion(c)],
+);
+
+/// GET /mitra/pendamping/{id}.
+Future<Companion> fetchCompanion(int id) async =>
+    _parse(await _send('GET', '/mitra/pendamping/$id'), _companion);
+
+/// POST /mitra/pendamping.
+Future<Companion> createCompanion(Companion companion) async => _parse(
+  await _send('POST', '/mitra/pendamping', companion.toJson()),
+  _companion,
+);
+
+/// PUT /mitra/pendamping/{id}.
+Future<Companion> updateCompanion(Companion companion) async => _parse(
+  await _send('PUT', '/mitra/pendamping/${companion.id}', companion.toJson()),
+  _companion,
+);
+
+/// DELETE /mitra/pendamping/{id}.
+Future<void> deleteCompanion(int id) =>
+    _send('DELETE', '/mitra/pendamping/$id');
+
+Companion _companion(Object? json) =>
+    Companion.fromJson(json as Map<String, dynamic>);
+
 Order _order(Object? json) => Order.fromJson(json as Map<String, dynamic>);
 
 /// GET /pelanggan/layanan.
@@ -269,6 +298,7 @@ String _errorMessage(int statusCode, String body) {
       [_, 'email'] => 'Email tidak valid. Periksa kembali email Anda.',
       [_, 'full_name'] => 'Nama lengkap maksimal 100 karakter.',
       [_, 'password'] => 'Password harus 6 sampai 128 karakter.',
+      [_, 'phone'] => 'Nomor HP harus 8 sampai 15 angka.',
       [_, 'address'] => 'Alamat harus diisi, maksimal 200 karakter.',
       [_, 'scheduled_at'] => 'Jam itu sudah lewat. Pilih jadwal lain.',
       _ => 'Data tidak valid. Periksa kembali isian Anda.',

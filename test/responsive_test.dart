@@ -11,16 +11,17 @@ import 'package:tubes_pijat_tunanetra/screens/assistance_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/booking_confirm_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/booking_schedule_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/booking_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/companion_list_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/companion_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/cover_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/customer_home_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/home_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/login_screen.dart';
-import 'package:tubes_pijat_tunanetra/screens/onboarding_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/order_list_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/order_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/register_choice_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/register_screen.dart';
 import 'package:tubes_pijat_tunanetra/screens/review_screen.dart';
-import 'package:tubes_pijat_tunanetra/screens/splash_screen.dart';
 import 'package:tubes_pijat_tunanetra/theme.dart';
 import 'package:tubes_pijat_tunanetra/widgets.dart';
 
@@ -46,10 +47,10 @@ const statuses = [
 ];
 
 late Booking booking;
+late FakeApi api;
 
 final screens = <String, Widget Function()>{
-  'splash': () => const SplashScreen(),
-  'onboarding': () => const OnboardingScreen(),
+  'cover': () => const CoverScreen(),
   'pilih peran': () => const RegisterChoiceScreen(),
   'register mitra': () => const RegisterScreen(role: Role.mitra),
   'register pelanggan': () => const RegisterScreen(role: Role.pelanggan),
@@ -69,10 +70,14 @@ final screens = <String, Widget Function()>{
   for (final (i, status) in statuses.indexed)
     'pesanan $status': () => OrderScreen(id: i + 1),
   'pesanan tidak ada': () => const OrderScreen(id: 99),
-  'bantuan diminta': () {
-    mitra = MitraStore()..toggleHelp();
+  'bantuan pendamping': () => const AssistanceScreen(),
+  'bantuan tanpa pendamping': () {
+    api.companions.clear();
     return const AssistanceScreen();
   },
+  'kelola pendamping': () => const CompanionListScreen(),
+  'pendamping baru': () => const CompanionScreen(),
+  'ubah pendamping': () => const CompanionScreen(id: 1),
   'aksesibilitas': () => const AccessibilityScreen(),
   'jadwal': () => const HomeScreen(initialTab: 1),
   'pendapatan': () => const HomeScreen(initialTab: 2),
@@ -97,7 +102,6 @@ Future<void> open(
       debugShowCheckedModeBanner: false,
       navigatorKey: nav,
       theme: buildTheme(),
-      routes: {'/onboarding': (_) => const SizedBox()},
       home: const SizedBox(),
     ),
   );
@@ -109,19 +113,28 @@ Future<void> open(
   await tester.pump(const Duration(milliseconds: 1500));
 }
 
-/// Buang layar supaya timer splash tidak tertinggal.
+/// Buang layar supaya tidak ada timer yang tertinggal.
 Future<void> close(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
   setUpAll(loadAppFonts);
   setUp(() async {
     mitra = MitraStore();
-    apiClient = FakeApi(
+    api = FakeApi(
       statuses: statuses,
       address:
           'Jl. Mengger Hilir No. 18, RT 04/RW 03, Sukapura. Pagar cokelat, '
           'dekat musala.',
-    ).client;
+    );
+    for (var i = 1; i <= maxCompanions; i++) {
+      api.companions.add({
+        'id': i,
+        'name': 'Rina Kusumawardhani',
+        'relation': 'Kakak',
+        'phone': '081234567890',
+      });
+    }
+    apiClient = api.client;
     // Layar pemesanan dibuka dari beranda, jadi harganya sudah dimuat.
     customer = CustomerStore();
     await customer.refresh();

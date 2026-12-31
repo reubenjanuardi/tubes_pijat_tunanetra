@@ -6,9 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:tubes_pijat_tunanetra/api.dart';
 import 'package:tubes_pijat_tunanetra/mitra.dart';
+import 'package:tubes_pijat_tunanetra/phone.dart';
 import 'package:tubes_pijat_tunanetra/settings.dart';
 import 'package:tubes_pijat_tunanetra/theme.dart';
 import 'package:tubes_pijat_tunanetra/widgets.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'fake_api.dart';
 import 'fonts.dart';
@@ -308,18 +310,20 @@ void main() {
     );
   });
 
-  testWidgets('hapus selesai saat layar bantuan terbuka', (tester) async {
+  testWidgets('hapus selesai saat layar lain terbuka', (tester) async {
     final api = FakeApi(statuses: ['ditolak']);
     await openHome(tester, Role.mitra, api);
     await tapText(tester, 'Cek pesanan masuk');
     await tapText(tester, 'Refleksi, 60 menit');
     await tapText(tester, 'Hapus pesanan');
     api.hold = Completer();
-    await tester.ensureVisible(find.text('Bantuan pendamping'));
+    await tester.ensureVisible(find.text('Ya, hapus'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ya, hapus'));
     await tester.pump();
-    await tester.tap(find.text('Bantuan pendamping'));
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .pushNamed('/mitra/aksesibilitas');
     await tester.pump(const Duration(seconds: 1));
     api.hold!.complete();
     api.hold = null;
@@ -345,13 +349,116 @@ void main() {
     );
   });
 
-  testWidgets('bantuan bisa diminta dan dibatalkan', (tester) async {
-    await openHome(tester, Role.mitra, FakeApi());
+  test('nomor HP dikelompokkan, dan dibacakan per angka', () {
+    expect(phoneGroups('081234567890'), '0812 3456 7890');
+    expect(phoneGroups('08123456'), '0812 3456');
+    expect(spokenPhone('0812'), '0 8 1 2');
+  });
+
+  testWidgets('tambah, ubah, lalu hapus pendamping', (tester) async {
+    final api = FakeApi();
+    await openHome(tester, Role.mitra, api);
+    await tapText(tester, 'Profil');
+    await tapText(tester, 'Kelola pendamping');
+    expect(find.text('Belum ada pendamping'), findsOneWidget);
+
+    Future<void> add(String name, String phone) async {
+      await tapText(tester, 'Tambah pendamping');
+      await tester.enterText(find.byType(EditableText).at(0), name);
+      await tester.enterText(find.byType(EditableText).at(1), 'Kakak');
+      await tester.enterText(find.byType(EditableText).at(2), phone);
+      await tester.pumpAndSettle();
+    }
+
+    // Isian yang salah tidak dikirim.
+    await add('Rina', '0812');
+    await tapText(tester, 'Simpan pendamping');
+    expect(find.text('Nomor HP harus 8 sampai 15 angka.'), findsOneWidget);
+    expect(api.companions, isEmpty);
+    await tester.enterText(find.byType(EditableText).at(2), '081234567890');
+    // Gagal: pesannya terlihat dan isian tidak hilang.
+    api.failure = (409, 'Pendamping paling banyak 5.');
+    await tapText(tester, 'Simpan pendamping');
+    expect(find.text('Pendamping paling banyak 5.'), findsOneWidget);
+    api.failure = null;
+    await tapText(tester, 'Simpan pendamping');
+    expect(find.text('Rina disimpan.'), findsOneWidget);
+
+    await add('Dedi', '081300001111');
+    await tapText(tester, 'Simpan pendamping');
+    expect(find.text('Rina'), findsOneWidget);
+
+    await tapText(tester, 'Dedi');
+    await tester.enterText(find.byType(EditableText).at(0), 'Pak Dedi');
+    await tapText(tester, 'Simpan pendamping');
+    expect(api.companions.last['name'], 'Pak Dedi');
+
+    await tapText(tester, 'Pak Dedi');
+    await tapText(tester, 'Hapus pendamping');
+    await tapText(tester, 'Batal');
+    expect(api.companions, hasLength(2));
+    await tapText(tester, 'Hapus pendamping');
+    await tapText(tester, 'Ya, hapus');
+    expect(find.text('Pak Dedi dihapus.'), findsOneWidget);
+    expect(mitra.companions.single.name, 'Rina');
+  });
+
+  testWidgets('bantuan pendamping: tambah dari sana, lalu telepon', (
+    tester,
+  ) async {
+    final opened = <Uri>[];
+    var available = true;
+    openUrl = (url) async {
+      opened.add(url);
+      return available;
+    };
+    addTearDown(() => openUrl = launchUrl);
+    final api = FakeApi();
+    await openHome(tester, Role.mitra, api);
     await tapText(tester, 'Bantuan pendamping');
-    await tapText(tester, 'Hubungi pendamping');
-    expect(find.text('Stevy R. J.'), findsOneWidget);
-    await tapText(tester, 'Batalkan permintaan');
-    expect(find.text('Stevy R. J.'), findsNothing);
+    await tapText(tester, 'Tambah pendamping');
+    await tester.enterText(find.byType(EditableText).at(0), 'Rina');
+    await tester.enterText(find.byType(EditableText).at(1), 'Kakak');
+    await tester.enterText(find.byType(EditableText).at(2), '081234567890');
+    await tapText(tester, 'Simpan pendamping');
+
+    // Kontak yang sudah dimuat tetap bisa dipakai saat server mati.
+    api.down = true;
+    expect(find.text('0812 3456 7890'), findsOneWidget);
+    await tapText(tester, 'Hubungi');
+    expect(opened.single.toString(), 'tel:081234567890');
+    final button = tester.getSemantics(find.text('Hubungi'));
+    expect(button.getSemanticsData().label, 'Rina\nHubungi');
+    expect(find.textContaining('tidak bisa dibuka'), findsNothing);
+    available = false;
+    await tapText(tester, 'Hubungi');
+    expect(find.textContaining('tidak bisa dibuka'), findsOneWidget);
+  });
+
+  testWidgets('tombol bantuan hanya di tempat yang dibutuhkan', (tester) async {
+    const statuses = ['menunggu', 'diterima', 'perjalanan', 'ditolak'];
+    await openHome(tester, Role.mitra, FakeApi(statuses: statuses));
+    final help = find.text('Bantuan pendamping');
+    expect(help, findsOneWidget);
+    for (final tab in ['Jadwal', 'Pendapatan', 'Profil']) {
+      await tapText(tester, tab);
+      expect(help, findsNothing, reason: tab);
+    }
+    for (final (i, status) in statuses.indexed) {
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .pushNamed('/mitra/pesanan/detail', arguments: i + 1);
+      await tester.pumpAndSettle();
+      expect(
+        help,
+        status == 'diterima' || status == 'perjalanan'
+            ? findsOneWidget
+            : findsNothing,
+        reason: status,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('pengaturan berlaku di semua layar dan hilang saat keluar', (

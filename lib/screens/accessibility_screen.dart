@@ -46,7 +46,6 @@ class AccessibilityScreen extends StatelessWidget {
           const SoftPanel(title: 'Nada notifikasi', note: 'Belum tersedia'),
         ],
       ),
-      actions: const [HelpButton()],
     ),
   );
 }

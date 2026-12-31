@@ -31,6 +31,7 @@ class FakeApi {
 
   final orders = <Map<String, Object?>>[];
   bool online = true;
+  final companions = <Map<String, Object?>>[];
 
   /// Alamat tersimpan pelanggan.
   String? address;
@@ -65,6 +66,10 @@ class FakeApi {
       case '/mitra/status':
         if (req.method == 'PUT') online = body['is_online'] as bool;
         return _json({'is_online': online});
+      case '/mitra/pendamping':
+        if (req.method == 'GET') return _json(companions);
+        companions.add({...body, 'id': companions.length + 1});
+        return _json(companions.last, 201);
       case '/pelanggan/layanan':
         return _json(_catalog);
       case '/pelanggan/alamat':
@@ -95,6 +100,20 @@ class FakeApi {
     }
 
     final id = req.url.pathSegments.map(int.tryParse).nonNulls.first;
+    if (path.startsWith('/mitra/pendamping/')) {
+      final companion = companions.where((c) => c['id'] == id).firstOrNull;
+      if (companion == null) {
+        return _json({'detail': 'Pendamping tidak ditemukan.'}, 404);
+      }
+      switch (req.method) {
+        case 'PUT':
+          companion.addAll(body);
+        case 'DELETE':
+          companions.remove(companion);
+          return http.Response('', 204);
+      }
+      return _json(companion);
+    }
     final order = orders.where((o) => o['id'] == id).firstOrNull;
     if (order == null) {
       return _json({'detail': 'Pesanan tidak ditemukan.'}, 404);

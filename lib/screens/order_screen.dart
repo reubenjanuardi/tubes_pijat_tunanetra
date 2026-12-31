@@ -143,7 +143,8 @@ class _OrderScreenState extends State<OrderScreen> {
         actions: [
           if (_actionError != null) Notice(_actionError!, error: true),
           if (order != null) ..._actions(order),
-          const HelpButton(),
+          if (order?.status case OrderStatus.diterima || OrderStatus.perjalanan)
+            const HelpButton(),
         ],
       ),
     );

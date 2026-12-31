@@ -37,7 +37,6 @@ class _ScheduleTabState extends State<ScheduleTab> {
           )
         else
           Column(spacing: 12, children: [for (final o in orders) OrderTile(o)]),
-        const NarrowBox(child: HelpButton()),
       ],
     );
   }

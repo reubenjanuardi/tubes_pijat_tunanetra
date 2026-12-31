@@ -7,16 +7,14 @@ import 'package:http/testing.dart';
 import 'package:tubes_pijat_tunanetra/api.dart';
 import 'package:tubes_pijat_tunanetra/main.dart';
 import 'package:tubes_pijat_tunanetra/screens/register_screen.dart';
-import 'package:tubes_pijat_tunanetra/screens/splash_screen.dart';
+import 'package:tubes_pijat_tunanetra/screens/cover_screen.dart';
 import 'package:tubes_pijat_tunanetra/theme.dart';
 import 'package:tubes_pijat_tunanetra/widgets.dart';
 
 import 'fake_api.dart';
 
 void main() {
-  testWidgets('splash -> onboarding -> register -> login -> beranda', (
-    tester,
-  ) async {
+  testWidgets('cover, login, daftar, login, lalu beranda', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -59,20 +57,33 @@ void main() {
     );
 
     expect(
-      Localizations.localeOf(tester.element(find.byType(SplashScreen))),
+      Localizations.localeOf(tester.element(find.byType(CoverScreen))),
       const Locale('id'),
     );
 
-    await tester.pump(SplashScreen.duration);
     await tester.pumpAndSettle();
-    expect(find.text('Profesional, dekat Anda'), findsOneWidget);
+    // Cover menunggu pengguna, tidak berpindah sendiri.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.tap(find.text('Lanjutkan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Untuk pelanggan dan mitra.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Kembali'), findsNothing);
 
-    await tester.tap(find.text('Lewati'));
+    // Kembali dari pilih peran membuka halaman masuk lagi.
+    await tester.tap(find.text('Belum punya akun? Daftar'));
     await tester.pumpAndSettle();
     expect(find.text('Daftar sebagai siapa?'), findsOneWidget);
+    expect(find.textContaining('Sudah punya akun'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Kembali'));
+    await tester.pumpAndSettle();
+    expect(find.text('Untuk pelanggan dan mitra.'), findsOneWidget);
+
+    await tester.tap(find.text('Belum punya akun? Daftar'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Mitra'));
     await tester.pumpAndSettle();
     expect(find.text('Daftar sebagai mitra'), findsOneWidget);
+    expect(find.textContaining('Sudah punya akun'), findsNothing);
     final daftar = find.widgetWithText(TextButton, 'Daftar');
 
     // Kirim kosong: validasi muncul, tidak ada request.
@@ -128,6 +139,7 @@ void main() {
     });
 
     expect(find.text('Pendaftaran berhasil. Silakan masuk.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Kembali'), findsNothing);
 
     // Login.
     expect(find.text('Masuk'), findsWidgets);
@@ -181,7 +193,6 @@ void main() {
               role: role,
             );
       await tester.pumpWidget(PijatTunanetraApp(key: UniqueKey()));
-      await tester.pump(SplashScreen.duration);
       await tester.pumpAndSettle();
       tester.state<NavigatorState>(find.byType(Navigator)).pushNamed('/home');
       await tester.pumpAndSettle();
@@ -189,13 +200,12 @@ void main() {
     }
   });
 
-  testWidgets('refresh browser di /home mulai dari splash', (tester) async {
+  testWidgets('refresh browser di /home mulai dari cover', (tester) async {
     tester.platformDispatcher.defaultRouteNameTestValue = '/home';
     addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
     await tester.pumpWidget(const PijatTunanetraApp());
-    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.byType(CoverScreen), findsOneWidget);
     expect(find.text('Ruang kerja terapis'), findsNothing);
-    await tester.pump(SplashScreen.duration);
     await tester.pumpAndSettle();
   });
 

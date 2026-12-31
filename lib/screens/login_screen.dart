@@ -91,10 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
         AppButton(
           label: 'Belum punya akun? Daftar',
           style: AppButtonStyle.secondary,
-          // Pilih peran bisa sudah ada di bawah layar ini; jangan menumpuknya.
-          onPressed: () =>
-              Navigator.of(context)
-                  .pushNamedAndRemoveUntil('/register', (_) => false),
+          onPressed: () => Navigator.of(context).pushNamed('/register'),
         ),
       ],
     );

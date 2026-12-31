@@ -36,7 +36,6 @@ class _OrderListScreenState extends State<OrderListScreen> {
           loading: mitra.loading,
           onPressed: mitra.refresh,
         ),
-        const HelpButton(),
       ],
     ),
   );

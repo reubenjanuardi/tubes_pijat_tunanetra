@@ -86,7 +86,6 @@ class _IncomeTabState extends State<IncomeTab> {
           period,
           share,
         ],
-        const NarrowBox(child: HelpButton()),
       ],
     );
   }

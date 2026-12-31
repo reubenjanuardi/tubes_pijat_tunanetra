@@ -57,8 +57,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         gender: _gender,
       );
       if (!mounted) return;
-      Navigator.of(context).pushReplacementNamed(
+      Navigator.of(context).pushNamedAndRemoveUntil(
         '/login',
+        (_) => false,
         arguments: 'Pendaftaran berhasil. Silakan masuk.',
       );
     } on ApiException catch (e) {
@@ -121,11 +122,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
           label: _loading ? 'Mendaftar…' : 'Daftar',
           loading: _loading,
           onPressed: _daftar,
-        ),
-        AppButton(
-          label: 'Sudah punya akun? Masuk',
-          style: AppButtonStyle.secondary,
-          onPressed: () => Navigator.of(context).pushReplacementNamed('/login'),
         ),
       ],
     );

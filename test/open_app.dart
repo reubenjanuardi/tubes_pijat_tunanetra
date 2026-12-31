@@ -4,7 +4,6 @@ import 'package:tubes_pijat_tunanetra/api.dart';
 import 'package:tubes_pijat_tunanetra/customer.dart';
 import 'package:tubes_pijat_tunanetra/main.dart';
 import 'package:tubes_pijat_tunanetra/mitra.dart';
-import 'package:tubes_pijat_tunanetra/screens/splash_screen.dart';
 import 'package:tubes_pijat_tunanetra/settings.dart';
 
 import 'fake_api.dart';
@@ -34,7 +33,6 @@ Future<void> openHome(
     role: role,
   );
   await tester.pumpWidget(PijatTunanetraApp(key: UniqueKey()));
-  await tester.pump(SplashScreen.duration);
   await tester.pumpAndSettle();
   tester
       .state<NavigatorState>(find.byType(Navigator))

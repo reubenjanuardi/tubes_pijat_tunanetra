@@ -189,7 +189,12 @@ class _HomeScreenState extends State<HomeScreen> {
           spacing: 12,
           children: [
             const _AccessibilityButton(),
-            const HelpButton(),
+            AppButton(
+              label: 'Kelola pendamping',
+              style: AppButtonStyle.secondary,
+              onPressed: () =>
+                  Navigator.of(context).pushNamed('/mitra/pendamping'),
+            ),
             AppButton(
               label: 'Keluar',
               style: AppButtonStyle.secondary,
