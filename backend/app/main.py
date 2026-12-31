@@ -10,9 +10,11 @@ from app.auth.router import router as auth_router
 from app.core.config import get_settings
 from app.core.database import Base, get_engine
 from app.core.errors import add_error_handlers
+from app.core.health import router as health_router
 from app.core.schemas import ErrorResponse
 from app.mitra.router import router as mitra_router
 from app.pelanggan.router import router as pelanggan_router
+from app.pendamping.router import router as pendamping_router
 from app.pesanan.router import router as pesanan_router
 
 DESCRIPTION = """
@@ -38,6 +40,8 @@ TAGS = [
     {"name": "Pelanggan", "description": "Memesan pijat, membatalkan, dan mengulas."},
     {"name": "Pesanan", "description": "Pesanan yang masuk ke mitra."},
     {"name": "Mitra", "description": "Status kerja mitra."},
+    {"name": "Pendamping", "description": "Kontak yang bisa membantu mitra."},
+    {"name": "Health", "description": "Kondisi server dan database."},
 ]
 
 
@@ -68,3 +72,5 @@ app.include_router(auth_router)
 app.include_router(pelanggan_router)
 app.include_router(pesanan_router)
 app.include_router(mitra_router)
+app.include_router(pendamping_router)
+app.include_router(health_router)

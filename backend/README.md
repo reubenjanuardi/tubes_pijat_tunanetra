@@ -60,6 +60,12 @@ Tabel dibuat otomatis saat server mulai. Dokumentasi API:
 | `DELETE /pesanan/{id}` | Membuang pesanan yang ditolak atau dibatalkan dari daftar mitra | Mitra |
 | `GET /mitra/status` | Melihat status online | Mitra |
 | `PUT /mitra/status` | Mengubah status online | Mitra |
+| `GET /mitra/pendamping` | Daftar pendamping | Mitra |
+| `POST /mitra/pendamping` | Menambah pendamping | Mitra |
+| `GET /mitra/pendamping/{id}` | Detail satu pendamping | Mitra |
+| `PUT /mitra/pendamping/{id}` | Mengubah pendamping | Mitra |
+| `DELETE /mitra/pendamping/{id}` | Menghapus pendamping | Mitra |
+| `GET /health` | Cek server dan database, 503 bila database mati | Tidak |
 
 ## Aturan pesanan
 
@@ -84,6 +90,14 @@ menunggu, diterima -> dibatalkan     (oleh pelanggan)
   Rp10.000. Bagian mitra 70% dari harga layanan.
 - Metode pembayaran hanya dicatat. Belum ada pembayaran sungguhan.
 
+## Aturan pendamping
+
+Pendamping adalah kontak yang disimpan mitra, misalnya keluarga atau relawan.
+Pendampingnya sendiri tidak punya akun.
+
+Satu mitra punya paling banyak 5 pendamping, dan tidak bisa melihat milik mitra
+lain.
+
 Error dari endpoint dikirim sebagai `{"detail": "pesan"}` yang siap ditampilkan. Kecuali 422:
 `detail` berisi daftar kesalahan per field.
 
@@ -93,7 +107,8 @@ Error dari endpoint dikirim sebagai `{"detail": "pesan"}` yang siap ditampilkan.
 app/
   main.py            Membuat app dan memasang router
   core/              Dipakai semua fitur: konfigurasi, database, keamanan
-  auth/              Satu folder per fitur: auth, pelanggan, pesanan, mitra
+  auth/              Satu folder per fitur: auth, pelanggan, pesanan, mitra,
+                     pendamping
     router.py        Endpoint HTTP
     service.py       Aturan bisnis, tidak tahu soal HTTP
     schemas.py       Bentuk request dan response
